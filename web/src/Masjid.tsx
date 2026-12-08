@@ -15,7 +15,18 @@
  * at the 16px this is actually used at, and detail that resolves to noise makes an icon read
  * worse, not better.
  */
-export function MasjidIcon({ size = 16, className }: { size?: number; className?: string }): JSX.Element {
+export function MasjidIcon({
+  size = 16,
+  className,
+  strokeWidth = 1.8,
+}: {
+  size?: number | string;
+  className?: string;
+  /** So the lit tab in the bottom bar thickens like the lucide icons beside it. */
+  strokeWidth?: number | string;
+  /** Accepted for the tab bar's sake; the svg is always aria-hidden. */
+  'aria-hidden'?: boolean | 'true' | 'false';
+}): JSX.Element {
   return (
     <svg
       className={className}
@@ -24,7 +35,7 @@ export function MasjidIcon({ size = 16, className }: { size?: number; className?
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

@@ -27,6 +27,7 @@ import {
   safeUrl,
   socialsOf,
   telHref,
+  hasContact,
   type Contact as ContactInfo,
   type Social,
 } from './contactLinks';
@@ -50,6 +51,24 @@ const SOCIAL_ICON: Record<Social, LucideIcon> = {
   youtube: Youtube,
   telegram: Send,
 };
+
+/**
+ * The Masjid tab (`/masjid`): the same card, on a page of its own, when the admin chose that over
+ * the top of Settings. A real route, so a bookmark to it still lands somewhere honest if the
+ * masjid later empties the card or switches the tab off.
+ */
+export function MasjidInfo({ contact, name }: { contact: ContactInfo | null; name: string }): JSX.Element {
+  return (
+    <main className="settings">
+      <h1 className="settings__title">Masjid</h1>
+      {contact && hasContact(contact) ? (
+        <ContactCard contact={contact} name={name} />
+      ) : (
+        <p className="set-lead">This masjid hasn&rsquo;t added its contact details yet.</p>
+      )}
+    </main>
+  );
+}
 
 export function ContactCard({ contact, name }: { contact: ContactInfo; name: string }): JSX.Element {
   const tel = telHref(contact.phone);

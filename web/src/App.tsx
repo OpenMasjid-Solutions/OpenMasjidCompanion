@@ -29,6 +29,9 @@ import { MasjidHeader, Today, useMinuteTick, type Timetable } from './Today';
 import { Give, useCampaigns } from './Give';
 import { Onboarding } from './Onboarding';
 import { Settings } from './Settings';
+import { MasjidInfo } from './Contact';
+import { MasjidIcon } from './Masjid';
+import { hasContact } from './contactLinks';
 import { Qibla } from './Qibla';
 import { TabBar, type Tab } from './Tabs';
 
@@ -44,13 +47,14 @@ const Admin = lazy(() => import('./admin/Admin'));
 
 /** The routes this app answers. Anything else renders the not-found state rather than a
  *  blank page — a mistyped or stale link should say so. */
-export type Route = '/' | '/give' | '/qibla' | '/settings' | '/onboarding' | '/admin' | 'unknown';
+export type Route = '/' | '/give' | '/qibla' | '/masjid' | '/settings' | '/onboarding' | '/admin' | 'unknown';
 
 export function routeOf(pathname: string): Route {
   const p = stripBase(pathname).replace(/\/+$/, '') || '/';
   if (p === '/') return '/';
   if (p === '/give') return '/give';
   if (p === '/qibla') return '/qibla';
+  if (p === '/masjid') return '/masjid';
   if (p === '/settings') return '/settings';
   if (p === ONBOARDING_PATH) return '/onboarding';
   if (p === '/admin' || p.startsWith('/admin/')) return '/admin';
@@ -94,13 +98,16 @@ export function dashboardLanding(route: Route, openedFromDashboard: boolean): st
  *
  * Pure, so the rule can be tested without a browser.
  */
-export function tabsFor(appeals: number | null, secure = false): Tab[] {
+export function tabsFor(appeals: number | null, secure = false, masjid = false): Tab[] {
   const tabs: Tab[] = [{ route: '/', label: 'Salah', icon: Clock3 }];
   if (appeals && appeals > 0) tabs.push({ route: '/give', label: 'Donate', icon: HandCoins });
   // **Only over the tunnel.** A browser will not hand a plain-HTTP page a location at all, so on
   // the masjid's own wifi this tab is a screen that can never do anything — the same rule as
   // install and notifications (docs/DESIGN_LANGUAGE.md). Hidden rather than shown-and-broken.
   if (secure) tabs.push({ route: '/qibla', label: 'Qibla', icon: Compass });
+  // Only when the admin chose it AND there is a card to put on it (the caller decides both).
+  // Otherwise the card is at the top of Settings, as it always was.
+  if (masjid) tabs.push({ route: '/masjid', label: 'Masjid', icon: MasjidIcon });
   tabs.push({ route: '/settings', label: 'Settings', icon: Settings2 });
   return tabs;
 }
@@ -183,7 +190,8 @@ export function App(): JSX.Element {
   // Fetched here rather than in the page, because the TAB BAR needs to know whether there is a
   // Donate tab at all — and because doing it per page would re-request on every switch.
   const appeals = useCampaigns(!isAdmin);
-  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure), [appeals, secure]);
+  const masjidTab = !!info?.contactTab && hasContact(info.contact);
+  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure, masjidTab), [appeals, secure, masjidTab]);
 
   /**
    * The onboarding page is its own world: its own header, no tabs, and no install modal over
@@ -336,12 +344,7 @@ export function App(): JSX.Element {
 
         {route === '/' &&
           (times ? (
-            <Today
-              data={times}
-              feed={feed}
-              contact={info?.contactOnHome ? info.contact : null}
-              masjidName={times.masjid?.name || info?.installName || ''}
-            />
+            <Today data={times} feed={feed} />
           ) : (
             <main className="centre-wrap">
               <span className="spinner" />
@@ -352,12 +355,17 @@ export function App(): JSX.Element {
 
         {route === '/qibla' && <Qibla secure={secure} />}
 
+        {/* Not until the bootstrap answers: "no contact details yet" on a maybe would flash. */}
+        {route === '/masjid' && info && (
+          <MasjidInfo contact={info?.contact ?? null} name={times?.masjid?.name || info?.installName || ''} />
+        )}
+
         {route === '/settings' && (
           <Settings
             secure={secure}
             jumuah={jumuah}
             installed={install.installed}
-            contact={info?.contactOnHome ? null : (info?.contact ?? null)}
+            contact={info?.contactTab ? null : (info?.contact ?? null)}
             masjidName={times?.masjid?.name || info?.installName || ''}
           />
         )}

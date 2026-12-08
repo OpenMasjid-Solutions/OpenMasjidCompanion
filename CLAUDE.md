@@ -223,8 +223,8 @@ before and during the build; mirror them.**
 
 ### ✅ In scope (v1.0)
 
-- **Bottom tab bar:** Salah, Donate (only when the masjid has appeals), Settings, and Qibla
-  when it lands. Drawn only when there are two or more places to go — one lit tab over the only
+- **Bottom tab bar:** Salah, Donate (only when the masjid has appeals), Qibla (over the tunnel),
+  Masjid (only when the admin gave the contact card its own tab), and Settings, always last. Drawn only when there are two or more places to go — one lit tab over the only
   page there is is a label, not navigation. That rule is unchanged and simply no longer fires:
   Settings (added 2026-08-29) means every install has a second place to go. `/give` is a real
   route, so it is bookmarkable, so it needs a real empty state.
@@ -232,9 +232,10 @@ before and during the build; mirror them.**
 - **Settings, a musalli's own** (`/settings`, added by Hasan 2026-08-29): **the masjid's own
   contact details at the top** (added 2026-08-30 — phone, email, address, website and links to
   WhatsApp, Instagram, Facebook, X, YouTube and Telegram; every field optional, nothing drawn for
-  an empty one, and no card at all for a masjid that filled none of them in) — **or, if the admin ticks
-  *Show on the prayer times screen* (added 2026-12-08), under the times on the Salah tab instead**;
-  Settings stays the default, then the things a
+  an empty one, and no card at all for a masjid that filled none of them in) — **or, if the admin turns on
+  *Give it its own tab* (added 2026-12-08), on a Masjid tab (`/masjid`) of its own instead**;
+  Settings stays the default, and the tab is drawn only when switched on and the card has something
+  on it, then the things a
   reader may want to change, and nothing else. **Appearance** — keep the time-of-day look, or
   hold it dark or light all day; a pinned polarity still moves through the day inside it
   (always-dark runs Fajr → Maghrib → Isha), because "always dark" was a request about contrast,

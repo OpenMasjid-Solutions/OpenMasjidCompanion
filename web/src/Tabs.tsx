@@ -17,13 +17,14 @@
  * in a new tab like any other link, and the href is what makes that work. The click handler
  * only takes over the plain left-click.
  */
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { withBase } from './base';
 
 export interface Tab {
   route: string;
   label: string;
-  icon: LucideIcon;
+  /** A lucide icon, or the house MasjidIcon — anything that takes these three. */
+  icon: ComponentType<{ size?: number | string; strokeWidth?: number | string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 }
 
 export function TabBar({

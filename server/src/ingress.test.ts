@@ -177,14 +177,14 @@ test('/api/app carries nothing secret', async () => {
   const data = JSON.parse(body).data as Record<string, unknown>;
   assert.deepEqual(
     Object.keys(data).sort(),
-    ['basePath', 'contact', 'contactOnHome', 'embedded', 'installName', 'name', 'publicUrl', 'remote', 'version'],
+    ['basePath', 'contact', 'contactTab', 'embedded', 'installName', 'name', 'publicUrl', 'remote', 'version'],
     'the public bootstrap is an explicit, reviewed list — a new key here reaches every musalli',
   );
   // `remote` decides whether the page offers to be installed and to send notifications. It is
   // three booleans about this app's own address; nothing in it is about a person.
   assert.deepEqual(Object.keys(data.remote as object).sort(), ['configured', 'enabled', 'secure']);
-  // Where the contact card is drawn. Off by default: Settings, as it always was.
-  assert.equal(data.contactOnHome, false);
+  // Whether the contact card has a tab of its own. Off by default: Settings, as it always was.
+  assert.equal(data.contactTab, false);
   /**
    * `contact` is the masjid's own PUBLIC information — the phone number and links it would print
    * on a poster — and it is here rather than behind a route of its own because every page

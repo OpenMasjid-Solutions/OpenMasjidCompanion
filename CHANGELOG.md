@@ -12,9 +12,9 @@ only what a masjid would actually notice. A released section is never rewritten.
 
 ## Unreleased
 
-- **Your contact details can sit under the prayer times.** In the admin panel, under *How to reach
-  you*, tick *Show on the prayer times screen* to move the card from Settings to the main screen,
-  below the day's times. It stays in Settings unless you choose otherwise.
+- **Your contact details can have a tab of their own.** In the admin panel, under *How to reach
+  you*, turn on *Give it its own tab* to move the card out of Settings and into a **Masjid** tab in
+  the app's bottom bar. It stays in Settings unless you choose otherwise.
 
 ## 0.3.0
 

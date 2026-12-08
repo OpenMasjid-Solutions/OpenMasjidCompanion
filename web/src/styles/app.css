@@ -1054,8 +1054,6 @@ h1, h2, h3, p { margin: 0; }
    as part of the date block rather than as the top of the table. More room above, a little less
    below: they belong to what is under them. */
 .times { margin-block-start: 1.35rem; }
-/* The contact card, when the admin moved it here from Settings — the same gap as above the times. */
-.today__contact { margin-block-start: 1.35rem; }
 
 /* The Iqamah column is the wider of the two, and the Adhan sits a little further left than it
    used to. "10:15 PM" at the Iqamah's size is the longest thing this grid ever has to hold, and

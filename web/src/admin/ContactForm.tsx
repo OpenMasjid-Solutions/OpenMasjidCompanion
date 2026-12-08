@@ -66,18 +66,18 @@ const LINKS: { id: Field; label: string; hint: string }[] = [
 
 export function ContactForm(): JSX.Element {
   const [form, setForm] = useState<Contact>(EMPTY);
-  /** Under the prayer times instead of in Settings. Off by default. Saved with the rest. */
-  const [home, setHome] = useState(false);
+  /** A Masjid tab of its own instead of the top of Settings. Off by default. Saved with the rest. */
+  const [tab, setTab] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const r = await api.get<{ contact: Contact; home?: boolean }>('/api/admin/contact');
+    const r = await api.get<{ contact: Contact; tab?: boolean }>('/api/admin/contact');
     if (r.ok) {
       setForm({ ...EMPTY, ...r.data.contact });
-      setHome(r.data.home === true);
+      setTab(r.data.tab === true);
     } else setError(r.error);
     setLoaded(true);
   }, []);
@@ -95,17 +95,17 @@ export function ContactForm(): JSX.Element {
   const save = async () => {
     setSaving(true);
     setError('');
-    const r = await api.post<{ contact: Contact; home?: boolean }>('/api/admin/contact', { ...form, home });
+    const r = await api.post<{ contact: Contact; tab?: boolean }>('/api/admin/contact', { ...form, tab });
     if (!r.ok) setError(r.error);
     else {
       // Echoed back from the server, not kept as typed: it is the server that turns
       // "masjid.org" into "https://masjid.org/" and drops what it will not accept, and the form
       // should show what is actually stored rather than what was asked for.
       setForm({ ...EMPTY, ...r.data.contact });
-      setHome(r.data.home === true);
+      setTab(r.data.tab === true);
       setOutcome(
-        r.data.home === true
-          ? 'Saved. It appears under the prayer times in the app.'
+        r.data.tab === true
+          ? 'Saved. It appears in a Masjid tab of its own in the app.'
           : 'Saved. It appears at the top of Settings in the app.',
       );
     }
@@ -123,7 +123,7 @@ export function ContactForm(): JSX.Element {
             <h2 className="section-title">How to reach you</h2>
           </div>
           <p className="card-body">
-            Shown at the top of <b>Settings</b> in the app, or under the prayer times if you choose below. Fill in as much or as little as you like &mdash; anything
+            Shown at the top of <b>Settings</b> in the app, or in a <b>Masjid</b> tab of its own if you choose below. Fill in as much or as little as you like &mdash; anything
             you leave blank simply isn&rsquo;t shown, so a phone number on its own is a perfectly good answer.
           </p>
 
@@ -196,16 +196,17 @@ export function ContactForm(): JSX.Element {
               <label className="switch" style={{ marginBlockStart: '1rem' }}>
                 <input
                   type="checkbox"
-                  checked={home}
+                  checked={tab}
                   onChange={(e) => {
-                    setHome(e.target.checked);
+                    setTab(e.target.checked);
                     setOutcome('');
                   }}
                 />
                 <span className="switch__main">
-                  <span className="switch__title">Show on the prayer times screen</span>
+                  <span className="switch__title">Give it its own tab</span>
                   <span className="switch__hint">
-                    Below the day&rsquo;s times, instead of at the top of Settings. Leave it off to keep it in Settings.
+                    A <b>Masjid</b> tab in the app&rsquo;s bottom bar, instead of at the top of Settings. Leave it off to
+                    keep it in Settings.
                   </span>
                 </span>
               </label>

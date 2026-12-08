@@ -72,10 +72,12 @@ test('SETTINGS IS LAST, WHATEVER ELSE IS THERE', async () => {
   const { tabsFor } = await import('./App');
   for (const appeals of [null, 0, 1, 9]) {
     for (const secure of [false, true]) {
-      const routes = tabsFor(appeals, secure).map((t) => t.route);
-      assert.equal(routes[0], '/', `Salah first (appeals=${appeals}, secure=${secure})`);
-      assert.equal(routes[routes.length - 1], '/settings', `Settings last (appeals=${appeals}, secure=${secure})`);
-      assert.equal(new Set(routes).size, routes.length, 'and no route is drawn twice');
+      for (const masjid of [false, true]) {
+        const routes = tabsFor(appeals, secure, masjid).map((t) => t.route);
+        assert.equal(routes[0], '/', `Salah first (appeals=${appeals}, secure=${secure}, masjid=${masjid})`);
+        assert.equal(routes[routes.length - 1], '/settings', `Settings last (appeals=${appeals}, secure=${secure}, masjid=${masjid})`);
+        assert.equal(new Set(routes).size, routes.length, 'and no route is drawn twice');
+      }
     }
   }
 });
@@ -95,6 +97,18 @@ test('the appeals page is a route of its own, and unknown paths still are not', 
   assert.equal(routeOf('/give/'), '/give');
   assert.equal(routeOf('/give/anything'), 'unknown');
   assert.equal(routeOf('/donate'), 'unknown');
+});
+
+test('THE MASJID TAB IS THE ADMIN’S CHOICE, and sits just before Settings', async () => {
+  // Off by default: the contact card lives at the top of Settings unless the masjid asked for a
+  // tab of its own (Admin → How to reach you).
+  const { tabsFor } = await import('./App');
+  assert.deepEqual(tabsFor(0).map((t) => t.route), ['/', '/settings'], 'not asked for, no tab');
+  assert.deepEqual(tabsFor(0, false, true).map((t) => t.route), ['/', '/masjid', '/settings']);
+  assert.deepEqual(tabsFor(2, true, true).map((t) => t.route), ['/', '/give', '/qibla', '/masjid', '/settings']);
+  assert.equal(routeOf('/masjid'), '/masjid');
+  assert.equal(routeOf('/masjid/'), '/masjid');
+  assert.equal(routeOf('/mosque'), 'unknown', 'a near-miss is not silently accepted');
 });
 
 test('the Qibla page is a route of its own', async () => {

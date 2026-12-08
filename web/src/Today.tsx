@@ -34,8 +34,6 @@ import {
 } from './prayerTimes';
 import { Month } from './Month';
 import { useSwipe } from './swipe';
-import { ContactCard } from './Contact';
-import { hasContact, type Contact } from './contactLinks';
 import { haptic } from './haptics';
 import { MasjidLogo, Note } from './ui';
 import { describeWhen, noticeFor, type FeedMeta } from './freshness';
@@ -73,18 +71,7 @@ export function useMinuteTick(): number {
   return now;
 }
 
-export function Today({
-  data,
-  feed,
-  contact = null,
-  masjidName = '',
-}: {
-  data: Timetable;
-  feed?: FeedMeta | null;
-  /** Only when the admin moved the contact card here from Settings; null otherwise. */
-  contact?: Contact | null;
-  masjidName?: string;
-}): JSX.Element {
+export function Today({ data, feed }: { data: Timetable; feed?: FeedMeta | null }): JSX.Element {
   const now = useMinuteTick();
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<'day' | 'month'>('day');
@@ -258,14 +245,6 @@ export function Today({
       </div>
 
       {data.stale && <StaleNote at={data.at} />}
-
-      {/* BELOW the times, never above: this screen is opened to read one number, and a card
-          about the building must not push that number down. */}
-      {contact && hasContact(contact) && (
-        <div className="today__contact">
-          <ContactCard contact={contact} name={masjidName} />
-        </div>
-      )}
     </main>
   );
 }
