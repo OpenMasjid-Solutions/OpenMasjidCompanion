@@ -181,3 +181,29 @@ test('a nonsense body is refused rather than coerced', async () => {
     await s.cleanup();
   }
 });
+
+/**
+ * The other masjid-wide "where is it drawn" switch, here because this file already has a signed-in
+ * server to hand: whether the contact card sits under the prayer times instead of in Settings.
+ * Saved with the contact form, read by every phone from the bootstrap.
+ */
+test('the contact card can be moved to the prayer times screen, and moved back', async () => {
+  const s = await scenario();
+  try {
+    const token = await signIn(s.app);
+    const onHome = async () => (await s.app.inject({ method: 'GET', url: '/api/app' })).json<{ data: { contactOnHome: boolean } }>().data.contactOnHome;
+    const save = (body: object) =>
+      s.app.inject({ method: 'POST', url: '/api/admin/contact', headers: { cookie: `${COOKIE}=${token}` }, payload: body });
+
+    assert.equal(await onHome(), false, 'Settings is the default');
+    assert.equal((await save({ phone: '020 7946 0000', home: true })).statusCode, 200);
+    assert.equal(await onHome(), true);
+    const back = await save({ phone: '020 7946 0000' });
+    assert.equal(back.json<{ data: { home: boolean } }>().data.home, false, 'leaving it out puts it back');
+    assert.equal(await onHome(), false);
+    await save({ phone: '020 7946 0000', home: 'yes' });
+    assert.equal(await onHome(), false, 'only a literal true turns it on');
+  } finally {
+    await s.cleanup();
+  }
+});

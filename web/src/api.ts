@@ -88,4 +88,7 @@ export interface AppInfo {
   /** How to reach the masjid. Every field may be '' and most of them usually are — the page
    *  draws nothing for an empty one. */
   contact: Contact;
+  /** The admin moved that card from Settings to under the prayer times. Absent (an older
+   *  server) means Settings. */
+  contactOnHome?: boolean;
 }

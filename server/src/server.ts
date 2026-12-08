@@ -394,6 +394,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
          * strings and the page draws nothing for them — see contact.ts.
          */
         contact: getContact(store),
+        /** Draw that card under the prayer times instead of in Settings. Off unless the admin
+         *  asked — an absent key is the default, so no install changes on upgrade. */
+        contactOnHome: store.get('contact.home') === '1',
         remote: {
           configured: site.configured,
           enabled: site.enabled,
@@ -809,7 +812,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * form and rendered as links on a page.
    */
   app.get('/api/admin/contact', { preHandler: requireAdmin }, async () => ({
-    data: { contact: getContact(store) },
+    data: { contact: getContact(store), home: store.get('contact.home') === '1' },
   }));
 
   app.post('/api/admin/contact', { preHandler: requireAdmin }, async (req, reply) => {
@@ -825,7 +828,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       });
     }
     setContact(store, parsed.data);
-    return { data: { contact: parsed.data, any: hasAnyContact(parsed.data) } };
+    // Beside the record, not in it: the schema strips unknown keys and every contact field is a
+    // public string. Only a literal `true` turns it on; anything else is the default (Settings).
+    const home = (req.body as { home?: unknown } | null)?.home === true;
+    if (home) store.set('contact.home', '1');
+    else store.del('contact.home');
+    return { data: { contact: parsed.data, any: hasAnyContact(parsed.data), home } };
   });
 
   /**

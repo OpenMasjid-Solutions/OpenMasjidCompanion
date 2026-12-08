@@ -336,7 +336,12 @@ export function App(): JSX.Element {
 
         {route === '/' &&
           (times ? (
-            <Today data={times} feed={feed} />
+            <Today
+              data={times}
+              feed={feed}
+              contact={info?.contactOnHome ? info.contact : null}
+              masjidName={times.masjid?.name || info?.installName || ''}
+            />
           ) : (
             <main className="centre-wrap">
               <span className="spinner" />
@@ -352,7 +357,7 @@ export function App(): JSX.Element {
             secure={secure}
             jumuah={jumuah}
             installed={install.installed}
-            contact={info?.contact ?? null}
+            contact={info?.contactOnHome ? null : (info?.contact ?? null)}
             masjidName={times?.masjid?.name || info?.installName || ''}
           />
         )}

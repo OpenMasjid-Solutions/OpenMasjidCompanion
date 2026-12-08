@@ -12,6 +12,10 @@ only what a masjid would actually notice. A released section is never rewritten.
 
 ## Unreleased
 
+- **Your contact details can sit under the prayer times.** In the admin panel, under *How to reach
+  you*, tick *Show on the prayer times screen* to move the card from Settings to the main screen,
+  below the day's times. It stays in Settings unless you choose otherwise.
+
 ## 0.3.0
 
 Updating is all you need to do.

@@ -66,15 +66,19 @@ const LINKS: { id: Field; label: string; hint: string }[] = [
 
 export function ContactForm(): JSX.Element {
   const [form, setForm] = useState<Contact>(EMPTY);
+  /** Under the prayer times instead of in Settings. Off by default. Saved with the rest. */
+  const [home, setHome] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const r = await api.get<{ contact: Contact }>('/api/admin/contact');
-    if (r.ok) setForm({ ...EMPTY, ...r.data.contact });
-    else setError(r.error);
+    const r = await api.get<{ contact: Contact; home?: boolean }>('/api/admin/contact');
+    if (r.ok) {
+      setForm({ ...EMPTY, ...r.data.contact });
+      setHome(r.data.home === true);
+    } else setError(r.error);
     setLoaded(true);
   }, []);
 
@@ -91,14 +95,19 @@ export function ContactForm(): JSX.Element {
   const save = async () => {
     setSaving(true);
     setError('');
-    const r = await api.post<{ contact: Contact }>('/api/admin/contact', form);
+    const r = await api.post<{ contact: Contact; home?: boolean }>('/api/admin/contact', { ...form, home });
     if (!r.ok) setError(r.error);
     else {
       // Echoed back from the server, not kept as typed: it is the server that turns
       // "masjid.org" into "https://masjid.org/" and drops what it will not accept, and the form
       // should show what is actually stored rather than what was asked for.
       setForm({ ...EMPTY, ...r.data.contact });
-      setOutcome('Saved. It appears at the top of Settings in the app.');
+      setHome(r.data.home === true);
+      setOutcome(
+        r.data.home === true
+          ? 'Saved. It appears under the prayer times in the app.'
+          : 'Saved. It appears at the top of Settings in the app.',
+      );
     }
     setSaving(false);
   };
@@ -114,7 +123,7 @@ export function ContactForm(): JSX.Element {
             <h2 className="section-title">How to reach you</h2>
           </div>
           <p className="card-body">
-            Shown at the top of <b>Settings</b> in the app. Fill in as much or as little as you like &mdash; anything
+            Shown at the top of <b>Settings</b> in the app, or under the prayer times if you choose below. Fill in as much or as little as you like &mdash; anything
             you leave blank simply isn&rsquo;t shown, so a phone number on its own is a perfectly good answer.
           </p>
 
@@ -183,6 +192,23 @@ export function ContactForm(): JSX.Element {
                   {f.hint && <p className="hint">{f.hint}</p>}
                 </div>
               ))}
+
+              <label className="switch" style={{ marginBlockStart: '1rem' }}>
+                <input
+                  type="checkbox"
+                  checked={home}
+                  onChange={(e) => {
+                    setHome(e.target.checked);
+                    setOutcome('');
+                  }}
+                />
+                <span className="switch__main">
+                  <span className="switch__title">Show on the prayer times screen</span>
+                  <span className="switch__hint">
+                    Below the day&rsquo;s times, instead of at the top of Settings. Leave it off to keep it in Settings.
+                  </span>
+                </span>
+              </label>
 
               {error && <p className="form-error">{error}</p>}
               {outcome && (
