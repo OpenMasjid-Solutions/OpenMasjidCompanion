@@ -620,7 +620,8 @@ their own phone.
 
 # Work order #5 — OpenMasjidDisplay: send the timetable's location
 
-> Requested by Hasan on 2026-12-11. **Not yet shipped.** Reverses one line of work order #4
+> Requested by Hasan on 2026-12-11. **SHIPPED in Display 0.73.0-dev.5** (commit `106b26e`, on
+> Display's `dev`; not yet in a stable Display release). Reverses one line of work order #4
 > ("no coordinates") on purpose, for the reason below.
 
 ## Why
@@ -648,3 +649,10 @@ An additive top-level field on `get`, `v` stays 1:
 Compares it with the phone's position **on the phone** — the phone's position still never leaves
 it. Within 1 mile, Near me is hidden and the app shows My Masjid for that visit. With no
 `location` (older Display, or none set) Near me simply always shows.
+
+## Work order #5 — SHIPPED (Display 0.73.0-dev.5)
+
+Exactly as asked: top-level `location: { latitude, longitude } | null`, unrounded. Worth knowing:
+`get` already answers `409 no_location` for a timetable with no coordinates, so a successful `get`
+always carries a real `location` today — `null` is accepted anyway, in case that ever changes.
+Companion needed no code change; its schema (`server/src/timetable.ts`) already read this shape.

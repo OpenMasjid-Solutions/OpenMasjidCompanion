@@ -22,7 +22,7 @@ only what a masjid would actually notice. A released section is never rewritten.
   details underneath them. They are no longer in Settings.
 - **At the masjid, Near me steps aside.** Within a mile of the masjid the Near me tab is hidden and
   the app shows My Masjid. The phone's position is compared on the phone and never sent anywhere.
-  Needs a version of OpenMasjid Display that shares the masjid's location.
+  Needs OpenMasjid Display 0.73 or later, which shares the masjid's location.
 - **Choose which tab the app opens on.** Settings → *Start on*: Near me (the default) or My Masjid.
 - On the masjid's own wifi (no internet link) nothing changes: the masjid's times are still the
   first screen.
