@@ -52,9 +52,10 @@ export function CalcForm(): JSX.Element {
         <div className="card-head__main">
           <h2 className="section-title">Times near you</h2>
           <p className="card-body">
-            The app opens on prayer times <b>calculated</b> for wherever the phone is, labelled as calculated &mdash; your
-            own times from Display are on the <b>Masjid</b> tab. Choose the method your masjid follows, so the two agree
-            nearby. A musalli can pick a different one on their own phone in Settings.
+            The app opens on prayer times <b>calculated</b> for wherever the phone is &mdash; your own times from Display
+            are on the <b>Masjid</b> tab. Your version of OpenMasjid Display doesn&rsquo;t share its calculation method
+            yet, so choose the one your masjid follows here; updating Display makes this automatic. A musalli can pick a
+            different one on their own phone in Settings.
           </p>
 
           {!calc ? (

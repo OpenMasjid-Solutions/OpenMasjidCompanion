@@ -40,6 +40,7 @@ import { haptic } from './haptics';
 import { MasjidLogo, Note } from './ui';
 import { describeWhen, noticeFor, type FeedMeta } from './freshness';
 import { formatDayLong, formatStamp } from './dates';
+import type { MasjidCalculation } from './calc';
 
 export interface Timetable {
   configured: boolean;
@@ -51,6 +52,9 @@ export interface Timetable {
    *  service-worker cache of a payload written before this setting existed, and a month view
    *  that throws on an old cache is a worse bug than one that marks the default days. */
   marks?: MonthMarks;
+  /** How Display calculated these times (Display 0.73+); null from an older one. Only the
+   *  "Near me" tab reads it — nothing here calculates. */
+  calculation?: MasjidCalculation | null;
 }
 
 /** Re-render often enough that the countdown stays true to the minute, and no more. A page left

@@ -79,6 +79,29 @@ test('a well-formed feed parses, with sunrise and the five prayers intact', () =
   assert.equal(r.data.timezone, 'America/New_York');
 });
 
+test('Display’s calculation block is kept, and a bad one costs only itself', () => {
+  // Work order #4 (Display 0.73.0-dev.4). Exactly the shape Display's `calculationOf` sends.
+  const { timetable } = load();
+  const calculation = {
+    method: 'Makkah',
+    fajrAngle: 18.5,
+    ishaAngle: null,
+    ishaMinutes: 90,
+    maghribAngle: null,
+    asr: 'hanafi',
+    adhanOffsets: { fajr: 0, dhuhr: 2, asr: 0, maghrib: 3, isha: 0 },
+    highLatitude: 'none',
+    rounding: 'floor',
+  };
+  const ok = timetable.FeedSchema.parse(feed({ calculation }));
+  assert.equal(ok.calculation?.ishaMinutes, 90);
+  assert.equal(ok.calculation?.adhanOffsets.maghrib, 3);
+  assert.equal(timetable.FeedSchema.parse(feed()).calculation, undefined, 'an older Display sends none');
+  const bad = timetable.FeedSchema.parse(feed({ calculation: { ...calculation, ishaMinutes: null } }));
+  assert.equal(bad.calculation, undefined, 'no Isha rule: dropped');
+  assert.equal(bad.days.length, 1, 'and the times are untouched');
+});
+
 test('A TIMEZONE THIS RUNTIME CANNOT RESOLVE IS REFUSED, not quietly ignored', () => {
   // The most consequential silent failure available to this app. An unresolvable zone makes
   // every conversion fall back to the container's clock — UTC — so every prayer time and every

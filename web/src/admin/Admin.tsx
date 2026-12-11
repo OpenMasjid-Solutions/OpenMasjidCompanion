@@ -164,7 +164,9 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
               body="Companion reads your times from OpenMasjid Display, so the times on a phone are the same ones on the wall."
             />
           )}
-          <CalcForm />
+          {/* Only for a Display too old to say how it calculates (before 0.73). A newer one is
+              the single place the method is set, and the Near me tab follows it. */}
+          {status && !status.timetable?.calcFromDisplay && <CalcForm />}
           <Appeals onChanged={loadStatus} />
 
           {/* After the appeals and before the app's own appearance: it is masjid information

@@ -89,6 +89,23 @@ const DaySchema = z.object({
   jumuah: z.array(JumuahSchema).max(16).catch([]),
 });
 
+/**
+ * How Display calculated its Adhan times (work order #4, Display 0.73.0-dev.4). The "Near me" tab
+ * follows it so calculated times near the masjid agree with its screens. Bounds are sanity, not
+ * contract: angles a real method could use, offsets a masjid could set.
+ */
+const OFFSET = z.number().min(-120).max(120);
+export const CalculationSchema = z.object({
+  method: z.string().max(32),
+  fajrAngle: z.number().min(0).max(30),
+  ishaAngle: z.number().min(0).max(30).nullable(),
+  ishaMinutes: z.number().min(0).max(240).nullable(),
+  maghribAngle: z.number().min(0).max(30).nullable(),
+  asr: z.enum(['standard', 'hanafi']),
+  adhanOffsets: z.object({ fajr: OFFSET, dhuhr: OFFSET, asr: OFFSET, maghrib: OFFSET, isha: OFFSET }),
+}).refine((c) => c.ishaAngle !== null || c.ishaMinutes !== null, 'an Isha rule');
+export type Calculation = z.infer<typeof CalculationSchema>;
+
 export const FeedSchema = z.object({
   v: z.number(),
   id: z.string().min(1).max(200),
@@ -98,6 +115,8 @@ export const FeedSchema = z.object({
   timezone: TIMEZONE,
   language: z.string().max(16),
   hourCycle: z.enum(['12', '24']),
+  /** Absent before Display 0.73.0. A malformed one is dropped rather than losing the times. */
+  calculation: CalculationSchema.optional().catch(undefined),
   /** 45 is Display's cap; the ceiling here is a sanity bound, not a contract. */
   days: z.array(DaySchema).max(60),
 });

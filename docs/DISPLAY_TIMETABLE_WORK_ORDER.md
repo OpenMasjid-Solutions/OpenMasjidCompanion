@@ -539,8 +539,8 @@ location for this" state to anyone who declines. That is a worse screen, not a b
 
 # Work order #4 — OpenMasjidDisplay: say how the times were calculated
 
-> Requested by Hasan on 2026-12-11. **Not yet sent / not yet shipped.** Built in the Display
-> repo by the Display agent; this file is the contract Companion will read.
+> Requested by Hasan on 2026-12-11. **SHIPPED in Display 0.73.0-dev.4** (commit `55d694f`, on
+> Display's `dev`; not yet in a stable Display release). Field names exactly as asked below.
 
 ## Why
 
@@ -598,3 +598,20 @@ Asr factor, the same per-prayer offsets, flooring to the minute — so "Follow t
 exactly the masjid's own reckoning. The admin's *Times near you* card in Companion is then removed,
 since Display becomes the one place the method is set. A musalli can still choose another method on
 their own phone.
+
+## Work order #4 — SHIPPED (Display 0.73.0-dev.4), and what Companion found checking it
+
+- **Shape as specified.** Display fills it from a new `resolveMethod()` that its screens now call
+  too, so the advertised numbers are the ones drawn. Offsets are always ≥ 0 (Display's panel
+  refuses negatives); Companion accepts ±120 anyway as a sanity bound. `maghribAngle` is always
+  null today.
+- **`highLatitude: 'none'` mattered.** Following Display's angles with adhan's *recommended*
+  high-latitude rule put a Leicester Fajr at 05:10 against Display's 04:44 in March. Companion now
+  uses adhan's Middle-of-the-Night bound when following Display — it only binds where the angle
+  never arrives, which is where Display's own arithmetic clamps too.
+- **Agreement, measured** against Display's engine for 5 methods × 2 Asr × 5 cities (Leicester,
+  New York, Makkah, Karachi, Jakarta) × 5 dates × 5 prayers: 1,066 of 1,250 identical to the
+  minute, 179 one minute apart, 5 two minutes apart (New York Asr at the equinox). The remainder is
+  the two engines' different sun-position formulas, not the parameters.
+- **Older Display** (no `calculation`): Companion falls back to the method chosen on its own
+  admin card, which is shown only in that case.

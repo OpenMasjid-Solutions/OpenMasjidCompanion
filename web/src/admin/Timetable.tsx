@@ -31,6 +31,9 @@ export interface TimetableStatus {
   problem: { code: string; message: string; retryable: boolean } | null;
   /** What the month view counts as a jamā'ah change. */
   marks: { maghrib: boolean };
+  /** Display (0.73+) says how it calculates, so the Near me tab follows it and Companion's own
+   *  method card is hidden. */
+  calcFromDisplay?: boolean;
 }
 
 interface ListResult {
@@ -149,6 +152,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
             <p className="card-body">
               Showing <b>{status.masjidName}</b> &mdash; {status.days} days of times, in {status.timezone}.
               {status.at ? ` Last read ${formatStamp(status.at)}.` : ''}
+              {status.calcFromDisplay && ' The Near me tab calculates with the same method and Asr as this timetable.'}
             </p>
           )}
 

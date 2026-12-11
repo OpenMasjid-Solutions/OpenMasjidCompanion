@@ -14,8 +14,10 @@ only what a masjid would actually notice. A released section is never rewritten.
 
 - **The app now opens on prayer times for wherever you are.** A new first tab, **Near me**, finds
   the phone's town and shows the day's prayer times worked out for that spot, with a link to your
-  masjid's own times. Choose the calculation method and Asr rule your masjid follows in the admin panel
-  under *Times near you*; a musalli can pick a different one on their own phone in Settings.
+  masjid's own times. By default it follows exactly how your OpenMasjid Display calculates (method,
+  Asr and any minutes you add to an Adhan), so near the masjid it agrees with your screens; a
+  musalli can pick a different method or Asr on their own phone in Settings. With an older Display
+  that does not share this yet, choose the method in the admin panel under *Times near you*.
 - **Your masjid's own times are on the new Masjid tab**, exactly as before, with your contact
   details underneath them. They are no longer in Settings.
 - On the masjid's own wifi (no internet link) nothing changes: the masjid's times are still the

@@ -189,8 +189,10 @@ before and during the build; mirror them.**
   app says so honestly and shows the last data it has, clearly marked stale. A wrong prayer time
   silently invented here is the worst failure this app can have.
   **Amended by Hasan on 2026-12-11 for exactly one place: the "Near me" tab** (`NearMe.tsx`,
-  `calc.ts`, the `adhan` library, MIT). It calculates times for wherever the *phone* is, with the
-  method and Asr rule the admin chose (a musalli may override them on their own phone). Those times
+  `calc.ts`, the `adhan` library, MIT). It calculates times for wherever the *phone* is, following
+  **Display's own calculation** (`calculation` on `timetable/get`, work order #4, Display 0.73+ —
+  angles, Asr, adhan offsets, no high-latitude rule), or the admin's choice for an older Display; a
+  musalli may override method and Asr on their own phone. Those times
   carry a "Your masjid's times" link to the real ones (Hasan dropped the visible "Calculated ·
   method" label on 2026-12-11), never feed the push scheduler, never mix into the
   masjid's days, and never stand in for Display when it is down. Anything beyond that tab still

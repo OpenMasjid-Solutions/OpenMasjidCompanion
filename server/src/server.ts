@@ -566,6 +566,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
           }
         : null,
       days: feed?.days ?? [],
+      /** How Display calculated these times, for the "Near me" tab to follow; null from an
+       *  older Display. Changes only with a fetch, so the ETag below already covers it. */
+      calculation: feed?.calculation ?? null,
       /** Which jamā'āt the month view marks as a change. The masjid's setting, not the
        *  reader's — see `monthMarks`. */
       marks: monthMarks(store),
@@ -1200,6 +1203,8 @@ function summariseTimetable(state: TimetableState) {
     masjidName: state.feed?.masjidName ?? '',
     timezone: state.feed?.timezone ?? '',
     days: state.feed?.days.length ?? 0,
+    /** Display says how it calculates, so Companion's own method card is not needed. */
+    calcFromDisplay: !!state.feed?.calculation,
     at: state.at,
     stale: state.stale,
     /** Present only when the last attempt failed. Already plain English — see fabric.ts. */

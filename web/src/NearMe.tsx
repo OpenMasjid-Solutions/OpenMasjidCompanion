@@ -19,7 +19,7 @@ import { LocateFixed, MapPin, RotateCcw, TriangleAlert } from 'lucide-react';
 import { api } from './api';
 import { navigate } from './App';
 import { withBase } from './base';
-import { DEFAULT_CALC, calcDays, type Calc } from './calc';
+import { DEFAULT_CALC, calcDays, paramsFor, type Calc, type MasjidCalculation } from './calc';
 import { usePrefs } from './prefs';
 import { todayInZone } from './prayerTimes';
 import { Today, useMinuteTick, type Timetable } from './Today';
@@ -34,11 +34,14 @@ let visit: { lat: number; lon: number; place: string } | null = null;
 export function NearMe({
   secure,
   masjidCalc,
+  masjidCalculation,
   language,
   hourCycle,
 }: {
   secure: boolean;
-  /** The masjid's choice, from the bootstrap. What "follow the masjid" means. */
+  /** How Display calculates the masjid's times — what "Follow the masjid" means. */
+  masjidCalculation: MasjidCalculation | null | undefined;
+  /** The method the admin chose in Companion, for a Display too old to say. */
   masjidCalc: Calc | undefined;
   language: string;
   hourCycle: '12' | '24';
@@ -77,10 +80,6 @@ export function NearMe({
     if (!visit) locate();
   }, [locate]);
 
-  const calc: Calc = {
-    method: calcMethod || masjidCalc?.method || DEFAULT_CALC.method,
-    asr: calcAsr || masjidCalc?.asr || DEFAULT_CALC.asr,
-  };
   // The phone's own zone: the phone is where the position is.
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const today = todayInZone(now, zone);
@@ -92,10 +91,16 @@ export function NearMe({
       at: Date.now(),
       stale: false,
       masjid: { name: here.place || 'Your location', timezone: zone, language, hourCycle },
-      days: calcDays(here.lat, here.lon, zone, today, calc, language),
+      days: calcDays(
+        here.lat,
+        here.lon,
+        zone,
+        today,
+        paramsFor({ method: calcMethod, asr: calcAsr }, masjidCalculation, masjidCalc ?? DEFAULT_CALC),
+        language,
+      ),
     };
-    // `calc` is rebuilt every render; its two fields are what matter.
-  }, [here, zone, today, calc.method, calc.asr, language, hourCycle]);
+  }, [here, zone, today, calcMethod, calcAsr, masjidCalculation, masjidCalc, language, hourCycle]);
 
   if (phase === 'ready' && data) {
     return (

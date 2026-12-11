@@ -14,7 +14,7 @@
  * app already reads — the same `Day` the masjid's timetable uses, with no Iqamah, because a
  * calculation knows when a prayer comes in and nothing about when anybody prays it together.
  */
-import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
+import { CalculationMethod, CalculationParameters, Coordinates, HighLatitudeRule, Madhab, PrayerTimes, Rounding } from 'adhan';
 import type { Day } from './prayerTimes';
 
 /**
@@ -60,6 +60,57 @@ const PARAMS: Record<MethodId, keyof typeof CalculationMethod> = {
   tehran: 'Tehran',
 };
 
+/**
+ * How DISPLAY calculated the masjid's own Adhan times — `calculation` on the timetable feed
+ * (work order #4, Display 0.73.0-dev.4). Resolved numbers, so a Custom method needs no table.
+ */
+export interface MasjidCalculation {
+  fajrAngle: number;
+  /** null when Isha is a fixed interval after Maghrib. */
+  ishaAngle: number | null;
+  ishaMinutes: number | null;
+  /** null = Maghrib is sunset. */
+  maghribAngle: number | null;
+  asr: AsrRule;
+  adhanOffsets: Record<'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha', number>;
+}
+
+/**
+ * What this phone calculates with, in order of who has the say:
+ *
+ *  1. the musalli's own choice in Settings (per field — they may change only the Asr);
+ *  2. **Display's own numbers**, so "Follow the masjid" is the masjid's exact reckoning: its
+ *     angles or Isha interval, its Asr, and the minutes it adds to each Adhan;
+ *  3. the method the admin chose in Companion — only for a Display too old to say (before 0.73).
+ *
+ * The masjid's offsets ride only with the masjid's method: someone who picked a different method
+ * has asked for that method, not for this masjid's safety margins on top of it.
+ */
+/** adhan's parameters, marked when they are Display's own so `calcDays` leaves them alone. */
+export type Params = CalculationParameters & { followsMasjid?: boolean };
+
+export function paramsFor(
+  own: { method: '' | MethodId; asr: '' | AsrRule },
+  masjid: MasjidCalculation | null | undefined,
+  fallback: Calc = DEFAULT_CALC,
+): Params {
+  let p: Params;
+  if (!own.method && masjid) {
+    // 0 is adhan's "not set" for all three; the feed guarantees an angle or an interval for Isha.
+    p = new CalculationParameters(null, masjid.fajrAngle, masjid.ishaAngle ?? 0, masjid.ishaMinutes ?? 0, masjid.maghribAngle ?? 0);
+    p.adjustments = { ...p.adjustments, ...masjid.adhanOffsets };
+    p.highLatitudeRule = HighLatitudeRule.MiddleOfTheNight;
+    p.followsMasjid = true;
+  } else {
+    p = CalculationMethod[PARAMS[own.method || fallback.method]]();
+  }
+  const asr = own.asr || masjid?.asr || fallback.asr;
+  p.madhab = asr === 'hanafi' ? Madhab.Hanafi : Madhab.Shafi;
+  // Display floors to the minute; dropping the seconds when formatting does the same here.
+  p.rounding = Rounding.None;
+  return p;
+}
+
 export const isMethod = (v: unknown): v is MethodId => METHODS.some((m) => m.id === v);
 export const isAsr = (v: unknown): v is AsrRule => v === 'standard' || v === 'hanafi';
 export const methodLabel = (id: MethodId): string => METHODS.find((m) => m.id === id)?.label ?? id;
@@ -75,12 +126,21 @@ export function addDays(date: string, n: number): string {
  * times calculated for one position, as wall-clock "HH:mm" in `zone` (the phone's own zone: the
  * phone is where the position is).
  */
-export function calcDays(lat: number, lon: number, zone: string, today: string, calc: Calc, language = 'en', span = 33): Day[] {
+export function calcDays(
+  lat: number,
+  lon: number,
+  zone: string,
+  today: string,
+  params: Params,
+  language = 'en',
+  span = 33,
+): Day[] {
   const coords = new Coordinates(lat, lon);
-  const params = CalculationMethod[PARAMS[calc.method]]();
-  params.madhab = calc.asr === 'hanafi' ? Madhab.Hanafi : Madhab.Shafi;
-  // Fajr and Isha stop existing in a northern summer; this keeps them on the clock.
-  params.highLatitudeRule = HighLatitudeRule.recommended(coords);
+  // Fajr and Isha stop existing in a northern summer; this keeps them on the clock. Not when
+  // following Display: it has no such rule (`highLatitude: 'none'`), and adhan's recommended one
+  // moved a Leicester Fajr by 26 minutes in March. Middle-of-the-night only binds where the
+  // angle never comes at all, which is also where Display's own arithmetic lands.
+  if (!params.followsMasjid) params.highLatitudeRule = HighLatitudeRule.recommended(coords);
 
   const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const at = (d: Date): string | null => (Number.isNaN(d.getTime()) ? null : hhmm.format(d));

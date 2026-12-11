@@ -362,6 +362,7 @@ export function App(): JSX.Element {
           <NearMe
             secure={secure}
             masjidCalc={info.calc}
+            masjidCalculation={times?.calculation}
             language={times?.masjid?.language ?? 'en'}
             hourCycle={times?.masjid?.hourCycle ?? '12'}
           />
