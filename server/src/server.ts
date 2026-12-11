@@ -569,6 +569,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       /** How Display calculated these times, for the "Near me" tab to follow; null from an
        *  older Display. Changes only with a fetch, so the ETag below already covers it. */
       calculation: feed?.calculation ?? null,
+      /** The masjid's position, compared with the phone's ON the phone to hide Near me there. */
+      location: feed?.location ?? null,
       /** Which jamā'āt the month view marks as a change. The masjid's setting, not the
        *  reader's — see `monthMarks`. */
       marks: monthMarks(store),

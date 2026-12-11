@@ -33,6 +33,7 @@ import { ContactCard } from './Contact';
 import { MasjidIcon } from './Masjid';
 import { hasContact } from './contactLinks';
 import { NearMe } from './NearMe';
+import { distanceKm } from './bearing';
 import { Qibla } from './Qibla';
 import { TabBar, type Tab } from './Tabs';
 
@@ -105,8 +106,11 @@ export function dashboardLanding(route: Route, openedFromDashboard: boolean): st
  *
  * Pure, so the rule can be tested without a browser.
  */
-export function tabsFor(appeals: number | null, secure = false): Tab[] {
-  const tabs: Tab[] = secure
+export function tabsFor(appeals: number | null, secure = false, atMasjid = false): Tab[] {
+  // At the masjid (within a mile) Near me steps aside: the masjid's own times are the answer there.
+  const tabs: Tab[] = secure && atMasjid
+    ? [{ route: '/masjid', label: 'My Masjid', icon: MasjidIcon }]
+    : secure
     ? [
         { route: '/', label: 'Near me', icon: MapPin },
         { route: '/masjid', label: 'My Masjid', icon: MasjidIcon },
@@ -136,6 +140,19 @@ export function tabsFor(appeals: number | null, secure = false): Tab[] {
  */
 export function startRoute(route: Route, secure: boolean, startTab: 'near' | 'masjid'): Route | null {
   return route === '/' && secure && startTab === 'masjid' ? '/masjid' : null;
+}
+
+/** "Close to the masjid" — Hasan, 2026-12-11: one mile. */
+export const AT_MASJID_KM = 1.609344;
+
+/** Is this phone at the masjid? Needs both positions; without the masjid's (an older Display, or
+ *  none set) the answer is no and Near me stays. Compared here, on the phone — never sent. */
+export function isAtMasjid(
+  fix: { lat: number; lon: number } | null,
+  masjid: { latitude: number; longitude: number } | null | undefined,
+): boolean {
+  if (!fix || !masjid) return false;
+  return distanceKm(fix.lat, fix.lon, masjid.latitude, masjid.longitude) <= AT_MASJID_KM;
 }
 
 export function navigate(to: string, replace = false): void {
@@ -219,7 +236,14 @@ export function App(): JSX.Element {
   // Fetched here rather than in the page, because the TAB BAR needs to know whether there is a
   // Donate tab at all — and because doing it per page would re-request on every switch.
   const appeals = useCampaigns(!isAdmin);
-  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure), [appeals, secure]);
+  // Where the phone is, once Near me has asked — held for this visit only, like the rest of it.
+  const [fix, setFix] = useState<{ lat: number; lon: number } | null>(null);
+  const onFix = useCallback((lat: number, lon: number) => setFix({ lat, lon }), []);
+  const atMasjid = secure && isAtMasjid(fix, times?.location);
+  useEffect(() => {
+    if (atMasjid && routeOf(location.pathname) === '/') navigate('/masjid', true);
+  }, [atMasjid]);
+  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure, atMasjid), [appeals, secure, atMasjid]);
 
   /**
    * The onboarding page is its own world: its own header, no tabs, and no install modal over
@@ -378,9 +402,10 @@ export function App(): JSX.Element {
           </main>
         )}
 
-        {route === '/' && info && secure && (
+        {route === '/' && info && secure && !atMasjid && (
           <NearMe
             secure={secure}
+            onFix={onFix}
             masjidCalc={info.calc}
             masjidCalculation={times?.calculation}
             language={times?.masjid?.language ?? 'en'}
@@ -389,7 +414,7 @@ export function App(): JSX.Element {
         )}
 
         {/* The masjid's own times, and under them how to reach it. */}
-        {(route === '/masjid' || (route === '/' && info && !secure)) &&
+        {(route === '/masjid' || (route === '/' && info && (!secure || atMasjid))) &&
           (times ? (
             <Today
               data={times}

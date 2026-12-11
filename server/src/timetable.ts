@@ -117,6 +117,13 @@ export const FeedSchema = z.object({
   hourCycle: z.enum(['12', '24']),
   /** Absent before Display 0.73.0. A malformed one is dropped rather than losing the times. */
   calculation: CalculationSchema.optional().catch(undefined),
+  /** The timetable's position (work order #5), so the "Near me" tab can step aside at the
+   *  masjid. Public information. Absent before Display sends it; a bad one is dropped. */
+  location: z
+    .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) })
+    .nullable()
+    .optional()
+    .catch(undefined),
   /** 45 is Display's cap; the ceiling here is a sanity bound, not a contract. */
   days: z.array(DaySchema).max(60),
 });

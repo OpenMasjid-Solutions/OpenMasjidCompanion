@@ -102,6 +102,17 @@ test('Display’s calculation block is kept, and a bad one costs only itself', (
   assert.equal(bad.days.length, 1, 'and the times are untouched');
 });
 
+test('the masjid’s location is kept when sane and dropped, alone, when not', () => {
+  const { timetable } = load();
+  const loc = { latitude: 52.6369, longitude: -1.1398 };
+  assert.deepEqual(timetable.FeedSchema.parse(feed({ location: loc })).location, loc);
+  assert.equal(timetable.FeedSchema.parse(feed({ location: null })).location, null, 'none set');
+  assert.equal(timetable.FeedSchema.parse(feed()).location, undefined, 'an older Display');
+  const bad = timetable.FeedSchema.parse(feed({ location: { latitude: 400, longitude: 0 } }));
+  assert.equal(bad.location, undefined);
+  assert.equal(bad.days.length, 1);
+});
+
 test('A TIMEZONE THIS RUNTIME CANNOT RESOLVE IS REFUSED, not quietly ignored', () => {
   // The most consequential silent failure available to this app. An unresolvable zone makes
   // every conversion fall back to the container's clock — UTC — so every prayer time and every

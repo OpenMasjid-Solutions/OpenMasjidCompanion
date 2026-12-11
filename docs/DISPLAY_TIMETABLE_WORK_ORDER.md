@@ -615,3 +615,36 @@ their own phone.
   the two engines' different sun-position formulas, not the parameters.
 - **Older Display** (no `calculation`): Companion falls back to the method chosen on its own
   admin card, which is shown only in that case.
+
+---
+
+# Work order #5 — OpenMasjidDisplay: send the timetable's location
+
+> Requested by Hasan on 2026-12-11. **Not yet shipped.** Reverses one line of work order #4
+> ("no coordinates") on purpose, for the reason below.
+
+## Why
+
+Companion's **Near me** tab calculates times for wherever the phone is. Standing at the masjid
+that tab is noise — the masjid's own times, with its jamāʿah, are what that person wants — so
+Hasan asked for it to disappear within **1 mile** of the masjid. That needs the masjid's
+position, and Display already stores it per timetable (`latitude`, `longitude`; it needs them to
+calculate). A masjid's position is public — it is on its noticeboard and every map.
+
+## The ask
+
+An additive top-level field on `get`, `v` stays 1:
+
+```jsonc
+"location": { "latitude": 52.6369, "longitude": -1.1398 }   // or null when the timetable has none
+```
+
+- Exactly the values the engine calculates with, unrounded.
+- `null` (not an absent field) when either coordinate is unset.
+- Read-only; nothing else in `get` changes. A test like the one for `calculation`.
+
+## What Companion does with it
+
+Compares it with the phone's position **on the phone** — the phone's position still never leaves
+it. Within 1 mile, Near me is hidden and the app shows My Masjid for that visit. With no
+`location` (older Display, or none set) Near me simply always shows.

@@ -241,6 +241,9 @@ before and during the build; mirror them.**
   server's relay to OpenStreetMap Nominatim (`server/src/place.ts`: rounded to ~1 km, cached,
   one request a second, never logged), and shows times calculated for that spot on the same day
   screen as the masjid's, with one "Begins" column and no Iqamah. See the §2 amendment.
+  **Within 1 mile of the masjid it is hidden** (Hasan, 2026-12-11) and the app shows My Masjid:
+  the masjid's position comes from Display (`location` on `timetable/get`, work order #5) and is
+  compared with the phone's ON the phone. No `location` from Display → Near me always shows.
 
 - **Masjid** (`/masjid`, or `/` on the LAN): the masjid's own timetable from Display, and under
   it the masjid's contact details (phone, email, address, website and links to WhatsApp,

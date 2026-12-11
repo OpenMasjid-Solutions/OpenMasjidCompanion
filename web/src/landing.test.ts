@@ -153,3 +153,17 @@ test('“START ON MY MASJID” moves only a launch at the root, and only over th
   assert.equal(startRoute('/', false, 'masjid'), null, 'on the LAN the root already is the masjid');
   assert.equal(startRoute('/settings', true, 'masjid'), null, 'a deep link goes where it was sent');
 });
+
+test('WITHIN A MILE OF THE MASJID, Near me steps aside — and only with both positions known', async () => {
+  const { isAtMasjid, tabsFor } = await import('./App');
+  const masjid = { latitude: 52.6369, longitude: -1.1398 };
+  assert.equal(isAtMasjid({ lat: 52.6369, lon: -1.1398 }, masjid), true, 'standing in it');
+  assert.equal(isAtMasjid({ lat: 52.6369 + 0.013, lon: -1.1398 }, masjid), true, '~0.9 mi north');
+  assert.equal(isAtMasjid({ lat: 52.6369 + 0.016, lon: -1.1398 }, masjid), false, '~1.1 mi north');
+  assert.equal(isAtMasjid(null, masjid), false, 'no position yet');
+  assert.equal(isAtMasjid({ lat: 52.6369, lon: -1.1398 }, null), false, 'a Display that sends no location');
+  const routes = (t: { route: string }[]) => t.map((x) => x.route);
+  assert.deepEqual(routes(tabsFor(0, true, true)), ['/masjid', '/qibla', '/settings']);
+  assert.deepEqual(routes(tabsFor(0, true, false)), ['/', '/masjid', '/qibla', '/settings']);
+  assert.deepEqual(routes(tabsFor(0, false, true)), ['/', '/settings'], 'the LAN has no Near me to hide');
+});

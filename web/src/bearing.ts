@@ -80,11 +80,16 @@ export function qiblaBearing(lat: number, lon: number): number | null {
  * Cairo is a sanity check anybody can perform; a bearing on its own is not.
  */
 export function distanceToKaaba(lat: number, lon: number): number {
+  return distanceKm(lat, lon, KAABA.lat, KAABA.lon);
+}
+
+/** Great-circle distance in kilometres between two positions. */
+export function distanceKm(lat: number, lon: number, lat2: number, lon2: number): number {
   const R = 6371;
   const φ1 = rad(lat);
-  const φ2 = rad(KAABA.lat);
-  const Δφ = rad(KAABA.lat - lat);
-  const Δλ = rad(KAABA.lon - lon);
+  const φ2 = rad(lat2);
+  const Δφ = rad(lat2 - lat);
+  const Δλ = rad(lon2 - lon);
   const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }

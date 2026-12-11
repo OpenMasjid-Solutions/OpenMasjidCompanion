@@ -37,8 +37,11 @@ export function NearMe({
   masjidCalculation,
   language,
   hourCycle,
+  onFix,
 }: {
   secure: boolean;
+  /** Told the position once it is known — compared with the masjid's on the phone (App.tsx). */
+  onFix?: (lat: number, lon: number) => void;
   /** How Display calculates the masjid's times — what "Follow the masjid" means. */
   masjidCalculation: MasjidCalculation | null | undefined;
   /** The method the admin chose in Companion, for a Display too old to say. */
@@ -63,6 +66,7 @@ export function NearMe({
         visit = { lat, lon, place: '' };
         setHere(visit);
         setPhase('ready');
+        onFix?.(lat, lon);
         // The name is a nicety: the times are already on screen, and a failure leaves "Your location".
         void api.get<{ name: string; country: string }>(`/api/public/place?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`).then((r) => {
           if (!r.ok || !r.data.name || !visit) return;
@@ -73,7 +77,7 @@ export function NearMe({
       (err) => setPhase(err.code === err.PERMISSION_DENIED ? 'denied' : 'failed'),
       GEO,
     );
-  }, [secure]);
+  }, [secure, onFix]);
 
   // Asked on open — this tab IS the location. Not again in the same visit.
   useEffect(() => {

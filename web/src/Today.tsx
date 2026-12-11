@@ -55,6 +55,8 @@ export interface Timetable {
   /** How Display calculated these times (Display 0.73+); null from an older one. Only the
    *  "Near me" tab reads it — nothing here calculates. */
   calculation?: MasjidCalculation | null;
+  /** The masjid's position (work order #5); null/absent when Display does not send one. */
+  location?: { latitude: number; longitude: number } | null;
 }
 
 /** Re-render often enough that the countdown stays true to the minute, and no more. A page left
