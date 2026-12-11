@@ -12,7 +12,7 @@
  * `location.pathname` (which behind the tunnel still carries "/companion") into the route
  * this code reasons about, and every link goes back through `withBase`.
  */
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Compass, Github, HandCoins, MapPin, Settings2 } from 'lucide-react';
 import { api, type AppInfo } from './api';
 import { lastLive, rememberLive, type FeedMeta } from './freshness';
@@ -129,6 +129,15 @@ export function tabsFor(appeals: number | null, secure = false): Tab[] {
  * the back gesture from the prayer times would land on them and immediately bounce forward
  * again, which on a phone reads as the app refusing to close.
  */
+/**
+ * Where the app should OPEN, given the reader's "Start on" choice in Settings: only a launch at
+ * the root moves, and only over the tunnel, where there is a Near me tab to skip. A bookmark or a
+ * notification that opens a particular tab is left where it was sent.
+ */
+export function startRoute(route: Route, secure: boolean, startTab: 'near' | 'masjid'): Route | null {
+  return route === '/' && secure && startTab === 'masjid' ? '/masjid' : null;
+}
+
 export function navigate(to: string, replace = false): void {
   const url = withBase(to);
   if (replace) history.replaceState(null, '', url);
@@ -160,6 +169,17 @@ export function App(): JSX.Element {
       if (r.ok) setInfo(r.data);
     });
   }, []);
+
+  // Open on the reader's chosen tab — once, at launch. Waits for the bootstrap because only it
+  // knows whether this is the tunnel; until then the root shows a spinner, so nothing jumps.
+  const { startTab } = usePrefs();
+  const started = useRef(false);
+  useEffect(() => {
+    if (!info || started.current) return;
+    started.current = true;
+    const to = startRoute(routeOf(location.pathname), !!info.remote.secure, startTab);
+    if (to) navigate(to, true);
+  }, [info, startTab]);
 
   useAppearanceSync();
   /** The reader's own say over the sky — "follow the day", or hold one polarity. See Settings. */

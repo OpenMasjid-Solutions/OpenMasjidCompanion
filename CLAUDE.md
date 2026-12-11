@@ -252,7 +252,8 @@ before and during the build; mirror them.**
 
 - **Settings, a musalli's own** (`/settings`, added by Hasan 2026-08-29): the things a reader
   may want to change, and nothing else. (The masjid's contact details lived at the top until
-  2026-12-11 and are now on the Masjid tab.) **Times near you** — the calculation method and Asr
+  2026-12-11 and are now on the Masjid tab.) **Start on** — open on Near me (default) or My Masjid, tunnel
+  only. **Times near you** — the calculation method and Asr
   rule for Near me, defaulting to "Follow the masjid". **Appearance** — keep the time-of-day look, or
   hold it dark or light all day; a pinned polarity still moves through the day inside it
   (always-dark runs Fajr → Maghrib → Isha), because "always dark" was a request about contrast,

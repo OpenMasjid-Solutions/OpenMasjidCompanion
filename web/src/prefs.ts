@@ -53,6 +53,9 @@ export interface Prefs {
    */
   calcMethod: '' | MethodId;
   calcAsr: '' | AsrRule;
+  /** Which tab the app opens on (Hasan, 2026-12-11): Near me by default, or the masjid's own
+   *  times. Only matters over the tunnel — on the LAN there is no Near me to choose. */
+  startTab: 'near' | 'masjid';
   wallpaper: string;
   /** Optional custom wallpaper image URL — overrides the preset when set. */
   wallpaperImage: string;
@@ -80,7 +83,7 @@ export interface Prefs {
 export const OPENED_FROM_DASHBOARD = typeof location !== 'undefined' && /(?:^|[#&])omos=/.test(location.hash);
 
 const KEY = 'omc-prefs';
-const DEFAULTS: Prefs = { theme: 'system', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
+const DEFAULTS: Prefs = { theme: 'system', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
 
 /** Accent palette — mirrors OpenMasjidOS so the app matches the dashboard's accent.
  *  cyan is the tokens' built-in primary, so selecting it just clears the overrides. */
@@ -282,6 +285,7 @@ function load(): Prefs {
       // A method a later build dropped falls back to the masjid's rather than breaking the tab.
       calcMethod: isMethod(stored.calcMethod) ? stored.calcMethod : '',
       calcAsr: isAsr(stored.calcAsr) ? stored.calcAsr : '',
+      startTab: stored.startTab === 'masjid' ? 'masjid' : 'near',
     };
   } catch {
     return { ...DEFAULTS };

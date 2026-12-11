@@ -13,7 +13,7 @@
  * switches, which have to reach the server because the server is what sends them. The look is
  * localStorage and nothing else: no account, no sync, nothing about it in the masjid's store.
  */
-import { Calculator, Check, MoonStar, Palette, Smartphone, Sun, SunMoon, Vibrate } from 'lucide-react';
+import { Calculator, Check, House, MoonStar, Palette, Smartphone, Sun, SunMoon, Vibrate } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { navigate } from './App';
 import { ONBOARDING_PATH } from './base';
@@ -34,11 +34,36 @@ export function Settings({
   jumuah: string[];
   installed: boolean;
 }): JSX.Element {
-  const { sky, haptics, calcMethod, calcAsr } = usePrefs();
+  const { sky, haptics, calcMethod, calcAsr, startTab } = usePrefs();
 
   return (
     <main className="settings">
       <h1 className="settings__title">Settings</h1>
+
+      {/* Which tab the app opens on (Hasan, 2026-12-11). Only where there is a Near me tab. */}
+      {secure && (
+        <section className="set-card">
+          <h2 className="set-title">
+            <House size={16} aria-hidden="true" />
+            Start on
+          </h2>
+          <p className="set-lead">The tab you see when you open the app.</p>
+          <div className="field">
+            <label className="label set-label" htmlFor="start-tab">
+              Open the app on
+            </label>
+            <select
+              id="start-tab"
+              className="input set-select"
+              value={startTab}
+              onChange={(e) => prefsStore.patch({ startTab: e.target.value === 'masjid' ? 'masjid' : 'near' })}
+            >
+              <option value="near">Near me</option>
+              <option value="masjid">My Masjid</option>
+            </select>
+          </div>
+        </section>
+      )}
 
       {/* How the "Near me" tab calculates on this phone (Hasan, 2026-12-11). Following the masjid
           is the default and the first option, so the calculated times near the masjid agree with

@@ -145,3 +145,11 @@ test('a musalli opening the Donate tab is never landed on the admin panel', asyn
   assert.equal(dashboardLanding('/give', true), null);
   assert.equal(dashboardLanding('/', true), '/admin');
 });
+
+test('“START ON MY MASJID” moves only a launch at the root, and only over the tunnel', async () => {
+  const { startRoute } = await import('./App');
+  assert.equal(startRoute('/', true, 'masjid'), '/masjid');
+  assert.equal(startRoute('/', true, 'near'), null, 'the default stays on Near me');
+  assert.equal(startRoute('/', false, 'masjid'), null, 'on the LAN the root already is the masjid');
+  assert.equal(startRoute('/settings', true, 'masjid'), null, 'a deep link goes where it was sent');
+});

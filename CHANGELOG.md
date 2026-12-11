@@ -20,6 +20,7 @@ only what a masjid would actually notice. A released section is never rewritten.
   that does not share this yet, choose the method in the admin panel under *Times near you*.
 - **Your masjid's own times are on the new My Masjid tab**, exactly as before, with your contact
   details underneath them. They are no longer in Settings.
+- **Choose which tab the app opens on.** Settings → *Start on*: Near me (the default) or My Masjid.
 - On the masjid's own wifi (no internet link) nothing changes: the masjid's times are still the
   first screen.
 
