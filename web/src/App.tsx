@@ -396,7 +396,6 @@ export function App(): JSX.Element {
             secure={secure}
             jumuah={jumuah}
             installed={install.installed}
-            masjidCalc={info?.calc}
           />
         )}
 

@@ -19,7 +19,7 @@ import { LocateFixed, MapPin, RotateCcw, TriangleAlert } from 'lucide-react';
 import { api } from './api';
 import { navigate } from './App';
 import { withBase } from './base';
-import { DEFAULT_CALC, calcDays, methodLabel, type Calc } from './calc';
+import { DEFAULT_CALC, calcDays, type Calc } from './calc';
 import { usePrefs } from './prefs';
 import { todayInZone } from './prayerTimes';
 import { Today, useMinuteTick, type Timetable } from './Today';
@@ -109,8 +109,6 @@ export function NearMe({
               {here?.place || 'Your location'}
             </p>
             <p className="nearme__how">
-              Calculated &middot; {methodLabel(calc.method)}
-              {calc.asr === 'hanafi' ? ' · Hanafi Asr' : ''}.{' '}
               <a
                 href={withBase('/masjid')}
                 onClick={(e) => {

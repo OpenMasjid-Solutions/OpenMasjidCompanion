@@ -191,7 +191,8 @@ before and during the build; mirror them.**
   **Amended by Hasan on 2026-12-11 for exactly one place: the "Near me" tab** (`NearMe.tsx`,
   `calc.ts`, the `adhan` library, MIT). It calculates times for wherever the *phone* is, with the
   method and Asr rule the admin chose (a musalli may override them on their own phone). Those times
-  are labelled "Calculated" wherever they appear, never feed the push scheduler, never mix into the
+  carry a "Your masjid's times" link to the real ones (Hasan dropped the visible "Calculated ·
+  method" label on 2026-12-11), never feed the push scheduler, never mix into the
   masjid's days, and never stand in for Display when it is down. Anything beyond that tab still
   needs Hasan's say.
 - **Cross-repo needs are work orders, not edits.** The Display-side provider this app depends on

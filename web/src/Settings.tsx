@@ -20,7 +20,7 @@ import { ONBOARDING_PATH } from './base';
 import { SKY_MODES, type SkyMode } from './periodTheme';
 import { prefsStore, usePrefs } from './prefs';
 import { ReminderSettings } from './Notify';
-import { DEFAULT_CALC, METHODS, isAsr, isMethod, methodLabel, type Calc } from './calc';
+import { METHODS, isAsr, isMethod } from './calc';
 import { hapticsSupported } from './haptics';
 
 const SKY_ICON: Record<SkyMode, LucideIcon> = { period: SunMoon, dark: MoonStar, light: Sun };
@@ -29,16 +29,12 @@ export function Settings({
   secure,
   jumuah,
   installed,
-  masjidCalc,
 }: {
   secure: boolean;
   jumuah: string[];
   installed: boolean;
-  /** The masjid's method and Asr rule — what "Follow the masjid" means here. */
-  masjidCalc: Calc | undefined;
 }): JSX.Element {
   const { sky, haptics, calcMethod, calcAsr } = usePrefs();
-  const masjid = masjidCalc ?? DEFAULT_CALC;
 
   return (
     <main className="settings">
@@ -64,7 +60,7 @@ export function Settings({
               value={calcMethod}
               onChange={(e) => prefsStore.patch({ calcMethod: isMethod(e.target.value) ? e.target.value : '' })}
             >
-              <option value="">Follow the masjid ({methodLabel(masjid.method)})</option>
+              <option value="">Follow the masjid</option>
               {METHODS.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.label}
@@ -82,7 +78,7 @@ export function Settings({
               value={calcAsr}
               onChange={(e) => prefsStore.patch({ calcAsr: isAsr(e.target.value) ? e.target.value : '' })}
             >
-              <option value="">Follow the masjid ({masjid.asr === 'hanafi' ? 'Hanafi' : 'Standard'})</option>
+              <option value="">Follow the masjid</option>
               <option value="standard">Standard (Shafiʿi, Maliki, Hanbali)</option>
               <option value="hanafi">Hanafi</option>
             </select>

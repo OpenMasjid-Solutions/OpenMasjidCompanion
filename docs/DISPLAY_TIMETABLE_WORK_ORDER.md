@@ -534,3 +534,67 @@ wall is neither.
 
 Say so and Companion will use the device's geolocation alone, and show an honest "we need your
 location for this" state to anyone who declines. That is a worse screen, not a broken app.
+
+---
+
+# Work order #4 — OpenMasjidDisplay: say how the times were calculated
+
+> Requested by Hasan on 2026-12-11. **Not yet sent / not yet shipped.** Built in the Display
+> repo by the Display agent; this file is the contract Companion will read.
+
+## Why
+
+Companion's first tab, **Near me**, calculates prayer times for wherever the phone is (CLAUDE.md
+§2, amended). It defaults to "follow the masjid", so a musalli standing next to the masjid sees
+calculated times that agree with the screens inside it. Today Companion cannot know how the masjid
+calculates: `get` carries the resulting times and nothing about the method, Asr rule or offsets
+behind them, so the admin has to re-enter a method in Companion by hand — and can pick one that
+disagrees with Display. Display already holds every one of these values per timetable
+(`method`, `fajrAngle`, `ishaAngle`, `asrMadhab`, `adhanOffsets`, and `METHODS` in
+`prayer/engine.ts`). This asks for them on the wire.
+
+## The ask
+
+An additive **field** on the existing `get` response — not a new method. It is a few dozen bytes,
+and it must travel with the times it describes so the two can never be read out of step:
+
+```jsonc
+{
+  "v": 1,
+  "id": "tt_6e46aea7",
+  // … everything `get` already returns …
+  "calculation": {
+    "method": "MWL",           // Display's own id: MWL | ISNA | Egypt | Makkah | Karachi | Custom
+    "fajrAngle": 18,           // the RESOLVED angle the engine used — also for named methods
+    "ishaAngle": 17,           // null when Isha is a fixed interval after Maghrib
+    "ishaMinutes": null,       // e.g. 90 for Makkah; null otherwise
+    "maghribAngle": null,      // null = Maghrib is sunset
+    "asr": "standard",         // "standard" (shadow 1) | "hanafi" (shadow 2)
+    "adhanOffsets": { "fajr": 0, "dhuhr": 0, "asr": 0, "maghrib": 0, "isha": 0 },
+    "highLatitude": "none",    // the engine has no high-latitude adjustment today; say so
+    "rounding": "floor"        // how a computed time becomes "HH:mm" (see `hhmm`)
+  }
+}
+```
+
+**Requirements:**
+
+- **Resolved numbers, from the same values the engine uses.** Fill the angles from `METHODS[method]`
+  for a named method and from the timetable's `fajrAngle`/`ishaAngle` for `Custom`, through the same
+  code path `prayerTimes()` takes — never a second table that can drift. A test should assert, for
+  every `CalcMethod`, that the advertised angles/interval are the ones the engine used.
+- **`adhanOffsets` always present**, every key, `0` where the masjid set none — the same offsets
+  the screens apply (`render/agreement.test.ts` is the precedent for "every surface applies them").
+- **No coordinates.** Companion uses the phone's position, never the masjid's; `latitude`/
+  `longitude` stay off the wire (work order #3 was withdrawn for the same reason).
+- **Additive: `v` stays 1.** Companion treats an absent `calculation` as "this Display is older"
+  and falls back to the method its own admin chose.
+- Read-only, like the rest of the capability.
+
+## What Companion does with it
+
+Maps it onto its own calculator (`web/src/calc.ts`, the `adhan` library): custom angles/interval,
+Asr factor, the same per-prayer offsets, flooring to the minute — so "Follow the masjid" means
+exactly the masjid's own reckoning. The admin's *Times near you* card in Companion is then removed,
+since Display becomes the one place the method is set. A musalli can still choose another method on
+their own phone.
