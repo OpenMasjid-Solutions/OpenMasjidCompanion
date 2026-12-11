@@ -5,7 +5,7 @@
  * calc.ts — prayer times CALCULATED for wherever the phone is, for the "Near me" tab.
  *
  * **The one place this app calculates a prayer time**, and it exists because Hasan decided it
- * should (2026-12-11). Every other time in the app — the Masjid tab, the reminders, the month
+ * should (2026-12-11). Every other time in the app — the My Masjid tab, the reminders, the month
  * view of the masjid's timetable — still comes from Display and nothing else. These are kept apart
  * on purpose: a calculated time is labelled as calculated wherever it is shown, it never reaches
  * the push scheduler, and it is never mixed into the masjid's own days.

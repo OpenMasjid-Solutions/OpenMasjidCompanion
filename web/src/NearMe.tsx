@@ -6,7 +6,7 @@
  *
  * Prayer times for wherever the phone is: the town it is in, and the day's times CALCULATED for
  * that spot (calc.ts), drawn by the same screen the masjid's own timetable uses. The masjid's
- * real times — with its jamāʿah — are the Masjid tab, and this page says so rather than letting
+ * real times — with its jamāʿah — are the My Masjid tab, and this page says so rather than letting
  * the two be confused.
  *
  * **Where the phone is stays on the phone, and only for this visit.** The position lives in a
@@ -146,7 +146,7 @@ export function NearMe({
         <section className="set-card">
           <p className="set-lead">
             This browser can&rsquo;t work out where you are. Opening the app in Chrome or Safari usually does it &mdash;
-            or see your masjid&rsquo;s own times on the Masjid tab.
+            or see your masjid&rsquo;s own times on the My Masjid tab.
           </p>
           <button className="btn" onClick={() => navigate('/masjid')}>
             Masjid times
@@ -161,7 +161,7 @@ export function NearMe({
             Location is turned off for this app
           </h2>
           <p className="set-lead">
-            That&rsquo;s fine &mdash; your masjid&rsquo;s own times are on the Masjid tab. To see times for wherever you
+            That&rsquo;s fine &mdash; your masjid&rsquo;s own times are on the My Masjid tab. To see times for wherever you
             are, allow location for this site in your browser&rsquo;s settings and try again.
           </p>
           <div className="card-actions">

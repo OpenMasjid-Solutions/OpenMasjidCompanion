@@ -109,9 +109,9 @@ export function tabsFor(appeals: number | null, secure = false): Tab[] {
   const tabs: Tab[] = secure
     ? [
         { route: '/', label: 'Near me', icon: MapPin },
-        { route: '/masjid', label: 'Masjid', icon: MasjidIcon },
+        { route: '/masjid', label: 'My Masjid', icon: MasjidIcon },
       ]
-    : [{ route: '/', label: 'Masjid', icon: MasjidIcon }];
+    : [{ route: '/', label: 'My Masjid', icon: MasjidIcon }];
   if (appeals && appeals > 0) tabs.push({ route: '/give', label: 'Donate', icon: HandCoins });
   // **Only over the tunnel.** A browser will not hand a plain-HTTP page a location at all, so on
   // the masjid's own wifi this tab is a screen that can never do anything — the same rule as

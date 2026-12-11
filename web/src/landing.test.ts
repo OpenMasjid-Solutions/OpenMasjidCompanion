@@ -103,9 +103,9 @@ test('NEAR ME FIRST, THE MASJID SECOND — and on the LAN the masjid is the root
   // kiosk or hallway screen gets the masjid's times at the root, exactly as before.
   const { tabsFor } = await import('./App');
   const secure = tabsFor(0, true);
-  assert.deepEqual(secure.slice(0, 2).map((t) => [t.route, t.label]), [['/', 'Near me'], ['/masjid', 'Masjid']]);
+  assert.deepEqual(secure.slice(0, 2).map((t) => [t.route, t.label]), [['/', 'Near me'], ['/masjid', 'My Masjid']]);
   const lan = tabsFor(0, false);
-  assert.deepEqual(lan[0].label, 'Masjid');
+  assert.deepEqual(lan[0].label, 'My Masjid');
   assert.ok(!lan.some((t) => t.label === 'Near me'), 'no Near me without a secure context');
   assert.equal(routeOf('/masjid'), '/masjid');
   assert.equal(routeOf('/masjid/'), '/masjid');

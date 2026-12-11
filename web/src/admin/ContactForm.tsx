@@ -98,7 +98,7 @@ export function ContactForm(): JSX.Element {
       // "masjid.org" into "https://masjid.org/" and drops what it will not accept, and the form
       // should show what is actually stored rather than what was asked for.
       setForm({ ...EMPTY, ...r.data.contact });
-      setOutcome('Saved. It appears on the Masjid tab in the app, under your prayer times.');
+      setOutcome('Saved. It appears on the My Masjid tab in the app, under your prayer times.');
     }
     setSaving(false);
   };
@@ -114,7 +114,7 @@ export function ContactForm(): JSX.Element {
             <h2 className="section-title">How to reach you</h2>
           </div>
           <p className="card-body">
-            Shown on the <b>Masjid</b> tab in the app, under your prayer times. Fill in as much or as little as you like &mdash; anything
+            Shown on the <b>My Masjid</b> tab in the app, under your prayer times. Fill in as much or as little as you like &mdash; anything
             you leave blank simply isn&rsquo;t shown, so a phone number on its own is a perfectly good answer.
           </p>
 

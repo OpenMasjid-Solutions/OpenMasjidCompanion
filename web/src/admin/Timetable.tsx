@@ -110,7 +110,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
 
           <p className="card-body">
             Companion reads your times from OpenMasjid Display, so what a musalli sees on their phone is what is on
-            the wall. These are the times on the <b>Masjid</b> tab; nothing calculated is ever mixed into them.
+            the wall. These are the times on the <b>My Masjid</b> tab; nothing calculated is ever mixed into them.
           </p>
 
           {/* The server has already said what went wrong in plain words. Rendering its sentence
