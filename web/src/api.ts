@@ -15,6 +15,7 @@
  */
 import { withBase } from './base';
 import type { Contact } from './contactLinks';
+import type { Calc } from './calc';
 import type { FeedMeta } from './freshness';
 
 /**
@@ -88,7 +89,6 @@ export interface AppInfo {
   /** How to reach the masjid. Every field may be '' and most of them usually are — the page
    *  draws nothing for an empty one. */
   contact: Contact;
-  /** The admin gave that card a Masjid tab of its own instead of the top of Settings. Absent
-   *  (an older server) means Settings. */
-  contactTab?: boolean;
+  /** The masjid's method and Asr rule for the "Near me" tab. Absent on an older server. */
+  calc?: Calc;
 }

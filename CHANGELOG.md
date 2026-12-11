@@ -12,9 +12,14 @@ only what a masjid would actually notice. A released section is never rewritten.
 
 ## Unreleased
 
-- **Your contact details can have a tab of their own.** In the admin panel, under *How to reach
-  you*, turn on *Give it its own tab* to move the card out of Settings and into a **Masjid** tab in
-  the app's bottom bar. It stays in Settings unless you choose otherwise.
+- **The app now opens on prayer times for wherever you are.** A new first tab, **Near me**, finds
+  the phone's town and shows the day's prayer times calculated for that spot — clearly labelled as
+  calculated. Choose the calculation method and Asr rule your masjid follows in the admin panel
+  under *Times near you*; a musalli can pick a different one on their own phone in Settings.
+- **Your masjid's own times are on the new Masjid tab**, exactly as before, with your contact
+  details underneath them. They are no longer in Settings.
+- On the masjid's own wifi (no internet link) nothing changes: the masjid's times are still the
+  first screen.
 
 ## 0.3.0
 

@@ -31,6 +31,7 @@ import { Appeals } from './Appeals';
 import { Notifications } from './Notifications';
 import { Insights } from './Insights';
 import { ContactForm } from './ContactForm';
+import { CalcForm } from './CalcForm';
 
 interface AdminStatus {
   remote: RemoteStatus;
@@ -160,9 +161,10 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
             <Todo
               icon={<CalendarClock size={18} aria-hidden="true" />}
               title="Choose your prayer timetable"
-              body="Companion reads your times from OpenMasjid Display, so the times on a phone are the same ones on the wall. It never calculates a prayer time of its own."
+              body="Companion reads your times from OpenMasjid Display, so the times on a phone are the same ones on the wall."
             />
           )}
+          <CalcForm />
           <Appeals onChanged={loadStatus} />
 
           {/* After the appeals and before the app's own appearance: it is masjid information

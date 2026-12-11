@@ -13,15 +13,14 @@
  * switches, which have to reach the server because the server is what sends them. The look is
  * localStorage and nothing else: no account, no sync, nothing about it in the masjid's store.
  */
-import { Check, MoonStar, Palette, Smartphone, Sun, SunMoon, Vibrate } from 'lucide-react';
+import { Calculator, Check, MoonStar, Palette, Smartphone, Sun, SunMoon, Vibrate } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { navigate } from './App';
 import { ONBOARDING_PATH } from './base';
 import { SKY_MODES, type SkyMode } from './periodTheme';
 import { prefsStore, usePrefs } from './prefs';
 import { ReminderSettings } from './Notify';
-import { ContactCard } from './Contact';
-import { hasContact, type Contact } from './contactLinks';
+import { DEFAULT_CALC, METHODS, isAsr, isMethod, methodLabel, type Calc } from './calc';
 import { hapticsSupported } from './haptics';
 
 const SKY_ICON: Record<SkyMode, LucideIcon> = { period: SunMoon, dark: MoonStar, light: Sun };
@@ -30,26 +29,66 @@ export function Settings({
   secure,
   jumuah,
   installed,
-  contact,
-  masjidName,
+  masjidCalc,
 }: {
   secure: boolean;
   jumuah: string[];
   installed: boolean;
-  /** null until the bootstrap has answered. Nothing is drawn on a maybe. */
-  contact: Contact | null;
-  masjidName: string;
+  /** The masjid's method and Asr rule — what "Follow the masjid" means here. */
+  masjidCalc: Calc | undefined;
 }): JSX.Element {
-  const { sky, haptics } = usePrefs();
+  const { sky, haptics, calcMethod, calcAsr } = usePrefs();
+  const masjid = masjidCalc ?? DEFAULT_CALC;
 
   return (
     <main className="settings">
       <h1 className="settings__title">Settings</h1>
 
-      {/* First, because it is the only thing on this screen that belongs to the MASJID rather
-          than to the reader — and absent entirely for a masjid that has not filled any of it in,
-          which is most of them. */}
-      {contact && hasContact(contact) && <ContactCard contact={contact} name={masjidName} />}
+      {/* How the "Near me" tab calculates on this phone (Hasan, 2026-12-11). Following the masjid
+          is the default and the first option, so the calculated times near the masjid agree with
+          how it reckons; somebody far from home can pick their own. Only where Near me exists. */}
+      {secure && (
+        <section className="set-card">
+          <h2 className="set-title">
+            <Calculator size={16} aria-hidden="true" />
+            Times near you
+          </h2>
+          <p className="set-lead">How prayer times are calculated on the Near me tab.</p>
+          <div className="field">
+            <label className="label set-label" htmlFor="calc-method">
+              Calculation method
+            </label>
+            <select
+              id="calc-method"
+              className="input set-select"
+              value={calcMethod}
+              onChange={(e) => prefsStore.patch({ calcMethod: isMethod(e.target.value) ? e.target.value : '' })}
+            >
+              <option value="">Follow the masjid ({methodLabel(masjid.method)})</option>
+              {METHODS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label className="label set-label" htmlFor="calc-asr">
+              Asr
+            </label>
+            <select
+              id="calc-asr"
+              className="input set-select"
+              value={calcAsr}
+              onChange={(e) => prefsStore.patch({ calcAsr: isAsr(e.target.value) ? e.target.value : '' })}
+            >
+              <option value="">Follow the masjid ({masjid.asr === 'hanafi' ? 'Hanafi' : 'Standard'})</option>
+              <option value="standard">Standard (Shafiʿi, Maliki, Hanbali)</option>
+              <option value="hanafi">Hanafi</option>
+            </select>
+          </div>
+        </section>
+      )}
 
       <section className="set-card">
         <h2 className="set-title">

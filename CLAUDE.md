@@ -139,7 +139,8 @@ and added to phones with a **QR code** on the noticeboard. It shows the masjid's
 timetable** (today, this week, this month — with a live next-prayer countdown, Jumuʿah and the
 Hijri date), sends optional **web-push prayer notifications**, and surfaces the masjid's
 **donation appeals** with a tap-through to the OpenMasjidDonations page to give. It holds no
-money, calculates no prayer times, and stores nothing about a musalli beyond an anonymous push
+money, never calculates the masjid's prayer times (only the labelled "Near me" estimate for where
+a phone is, §2), and stores nothing about a musalli beyond an anonymous push
 subscription: **Display owns the times, Donations owns the giving, this app owns the phone.** It
 runs as **one Docker container** (a `server/` + `web/` split), is **AGPL-3.0**, and looks and
 feels like the rest of the OpenMasjid family.
@@ -183,11 +184,16 @@ before and during the build; mirror them.**
   `stripe:`/`https:` manifest flags. Giving happens on the **OpenMasjidDonations** public page;
   this app only reads public campaign metadata and links out. If a feature seems to need a
   payment, stop and ask.
-- **This app never calculates prayer times.** No adhan/astronomy library, no calculation-method
-  settings, no "fallback calculation". Display is the single source of truth for times; if
-  Display is unavailable, this app says so honestly and shows the last data it has, clearly
-  marked stale. A wrong prayer time silently invented here is the worst failure this app can
-  have.
+- **This app never calculates the MASJID's prayer times.** No "fallback calculation", ever.
+  Display is the single source of truth for the masjid's times; if Display is unavailable, this
+  app says so honestly and shows the last data it has, clearly marked stale. A wrong prayer time
+  silently invented here is the worst failure this app can have.
+  **Amended by Hasan on 2026-12-11 for exactly one place: the "Near me" tab** (`NearMe.tsx`,
+  `calc.ts`, the `adhan` library, MIT). It calculates times for wherever the *phone* is, with the
+  method and Asr rule the admin chose (a musalli may override them on their own phone). Those times
+  are labelled "Calculated" wherever they appear, never feed the push scheduler, never mix into the
+  masjid's days, and never stand in for Display when it is down. Anything beyond that tab still
+  needs Hasan's say.
 - **Cross-repo needs are work orders, not edits.** The Display-side provider this app depends on
   is specified in [`docs/DISPLAY_TIMETABLE_WORK_ORDER.md`](docs/DISPLAY_TIMETABLE_WORK_ORDER.md)
   and is built by the Display agent in the Display repo. Never "fix" Display, Donations, the
@@ -223,20 +229,28 @@ before and during the build; mirror them.**
 
 ### ✅ In scope (v1.0)
 
-- **Bottom tab bar:** Salah, Donate (only when the masjid has appeals), Qibla (over the tunnel),
-  Masjid (only when the admin gave the contact card its own tab), and Settings, always last. Drawn only when there are two or more places to go — one lit tab over the only
+- **Bottom tab bar:** Near me, Masjid, Donate (only when the masjid has appeals), Qibla, and
+  Settings, always last. Near me and Qibla need a location, which a browser only gives over the
+  tunnel, so on the masjid's own wifi there is no Near me and the masjid's times are the root.
+
+- **Near me** (`/`, Hasan 2026-12-11): the first screen. Asks for the phone's location on open
+  (held in memory for the visit, never stored — the same rule as Qibla), names the town via our
+  server's relay to OpenStreetMap Nominatim (`server/src/place.ts`: rounded to ~1 km, cached,
+  one request a second, never logged), and shows times calculated for that spot on the same day
+  screen as the masjid's, with one "Begins" column and no Iqamah. See the §2 amendment.
+
+- **Masjid** (`/masjid`, or `/` on the LAN): the masjid's own timetable from Display, and under
+  it the masjid's contact details (phone, email, address, website and links to WhatsApp,
+  Instagram, Facebook, X, YouTube and Telegram; every field optional, nothing drawn for an empty
+  one, no card at all for a masjid that filled none of them in). Drawn only when there are two or more places to go — one lit tab over the only
   page there is is a label, not navigation. That rule is unchanged and simply no longer fires:
   Settings (added 2026-08-29) means every install has a second place to go. `/give` is a real
   route, so it is bookmarkable, so it needs a real empty state.
 
-- **Settings, a musalli's own** (`/settings`, added by Hasan 2026-08-29): **the masjid's own
-  contact details at the top** (added 2026-08-30 — phone, email, address, website and links to
-  WhatsApp, Instagram, Facebook, X, YouTube and Telegram; every field optional, nothing drawn for
-  an empty one, and no card at all for a masjid that filled none of them in) — **or, if the admin turns on
-  *Give it its own tab* (added 2026-12-08), on a Masjid tab (`/masjid`) of its own instead**;
-  Settings stays the default, and the tab is drawn only when switched on and the card has something
-  on it, then the things a
-  reader may want to change, and nothing else. **Appearance** — keep the time-of-day look, or
+- **Settings, a musalli's own** (`/settings`, added by Hasan 2026-08-29): the things a reader
+  may want to change, and nothing else. (The masjid's contact details lived at the top until
+  2026-12-11 and are now on the Masjid tab.) **Times near you** — the calculation method and Asr
+  rule for Near me, defaulting to "Follow the masjid". **Appearance** — keep the time-of-day look, or
   hold it dark or light all day; a pinned polarity still moves through the day inside it
   (always-dark runs Fajr → Maghrib → Isha), because "always dark" was a request about contrast,
   not a request to switch the design off. **Prayer reminders**, moved here from the sheet over
@@ -740,6 +754,11 @@ musalli half; it refines this section rather than replacing it.
   and a hop is allowed only if it is **same-origin** (safe by construction) or a **public https**
   host. A public link may never bounce us onto a private address: that would make the admin's
   paste box a port scanner for the masjid's own network.
+- **The place-name relay is the one call to a third party** (`GET /api/public/place` →
+  OpenStreetMap Nominatim, `place.ts`). It presents no credential, sends only a position rounded to
+  ~1 km, identifies the app in its User-Agent as Nominatim's policy requires, is serialised to one
+  request a second for the whole box, cached for a day, rate-limited per peer, and never logs a
+  position. A failure is just "Your location" on screen — the times never depend on it.
 - **Outbound fetch posture everywhere:** `redirect: 'error'`, `AbortController` timeouts,
   https-only for anything crossing the tunnel domain, response-size caps on the campaign and
   timetable fetches, and no URL ever built from a request's `Host` header.

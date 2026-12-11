@@ -38,6 +38,7 @@ import { Analytics, VisitSchema } from './analytics';
 import { MAX_SCHEDULES, NewScheduleSchema, Schedules, nextRun } from './schedules';
 import { ContactSchema, getContact, hasAnyContact, setContact } from './contact';
 import { PushScheduler } from './pushScheduler';
+import { CalcSchema, getCalc, makePlaceLookup, setCalc } from './place';
 
 const log = makeLog('server');
 
@@ -394,9 +395,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
          * strings and the page draws nothing for them — see contact.ts.
          */
         contact: getContact(store),
-        /** Give that card a Masjid tab of its own instead of the top of Settings. Off unless
-         *  the admin asked — an absent key is the default, so no install changes on upgrade. */
-        contactTab: store.get('contact.tab') === '1',
+        /** How the "Near me" tab calculates, unless the musalli chose otherwise on their own
+         *  phone. Two enum values the masjid chose; nothing about anybody. See place.ts. */
+        calc: getCalc(store),
         remote: {
           configured: site.configured,
           enabled: site.enabled,
@@ -812,7 +813,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * form and rendered as links on a page.
    */
   app.get('/api/admin/contact', { preHandler: requireAdmin }, async () => ({
-    data: { contact: getContact(store), tab: store.get('contact.tab') === '1' },
+    data: { contact: getContact(store) },
   }));
 
   app.post('/api/admin/contact', { preHandler: requireAdmin }, async (req, reply) => {
@@ -828,12 +829,32 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       });
     }
     setContact(store, parsed.data);
-    // Beside the record, not in it: the schema strips unknown keys and every contact field is a
-    // public string. Only a literal `true` turns it on; anything else is the default (Settings).
-    const tab = (req.body as { tab?: unknown } | null)?.tab === true;
-    if (tab) store.set('contact.tab', '1');
-    else store.del('contact.tab');
-    return { data: { contact: parsed.data, any: hasAnyContact(parsed.data), tab } };
+    return { data: { contact: parsed.data, any: hasAnyContact(parsed.data) } };
+  });
+
+  /** The calculation method and Asr rule the "Near me" tab uses by default. See place.ts. */
+  app.get('/api/admin/calc', { preHandler: requireAdmin }, async () => ({ data: getCalc(store) }));
+  app.post('/api/admin/calc', { preHandler: requireAdmin }, async (req, reply) => {
+    const parsed = CalcSchema.safeParse(req.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'That calculation method could not be saved.' });
+    setCalc(store, parsed.data);
+    return { data: parsed.data };
+  });
+
+  /**
+   * The name of the town a phone is in, for the top of the "Near me" tab.
+   *
+   * Unauthenticated, so rate-limited — behind the tunnel per masjid rather than per phone, and
+   * the cache in place.ts answers most of a congregation from memory. Never logs the position.
+   */
+  const placeOk = makeRateLimiter(120);
+  const lookupPlace = makePlaceLookup(`OpenMasjidCompanion/${config.version} (+https://github.com/OpenMasjid-Solutions/OpenMasjidCompanion)`);
+  const PlaceQuery = z.object({ lat: z.coerce.number().min(-90).max(90), lon: z.coerce.number().min(-180).max(180) });
+  app.get('/api/public/place', async (req, reply) => {
+    const parsed = PlaceQuery.safeParse(req.query);
+    if (!parsed.success) return reply.code(400).send({ error: 'That is not a position.' });
+    if (!placeOk(peerOf(req))) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
+    return { data: await lookupPlace(parsed.data.lat, parsed.data.lon) };
   });
 
   /**

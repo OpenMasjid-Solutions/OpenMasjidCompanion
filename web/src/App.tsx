@@ -13,7 +13,7 @@
  * this code reasons about, and every link goes back through `withBase`.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock3, Compass, Github, HandCoins, Settings2 } from 'lucide-react';
+import { Compass, Github, HandCoins, MapPin, Settings2 } from 'lucide-react';
 import { api, type AppInfo } from './api';
 import { lastLive, rememberLive, type FeedMeta } from './freshness';
 import { ONBOARDING_PATH, stripBase, withBase } from './base';
@@ -29,9 +29,10 @@ import { MasjidHeader, Today, useMinuteTick, type Timetable } from './Today';
 import { Give, useCampaigns } from './Give';
 import { Onboarding } from './Onboarding';
 import { Settings } from './Settings';
-import { MasjidInfo } from './Contact';
+import { ContactCard } from './Contact';
 import { MasjidIcon } from './Masjid';
 import { hasContact } from './contactLinks';
+import { NearMe } from './NearMe';
 import { Qibla } from './Qibla';
 import { TabBar, type Tab } from './Tabs';
 
@@ -82,7 +83,13 @@ export function dashboardLanding(route: Route, openedFromDashboard: boolean): st
 /**
  * The tabs, which are only the places there are to go.
  *
- * Salah always, Settings always. Donate only once we know the masjid has appeals — `null` is
+ * **Near me first, then Masjid** (Hasan, 2026-12-11): the app opens on times calculated for
+ * wherever the phone is, and the masjid's own timetable — with its jamāʿah and its contact
+ * details underneath — is the second tab. Near me needs a location, which a browser only gives a
+ * secure page, so on the masjid's own wifi (plain http: a kiosk, a hallway screen) there is no
+ * Near me at all and the masjid's times are the root, as they always were.
+ *
+ * Settings always. Donate only once we know the masjid has appeals — `null` is
  * "we have not asked yet", and drawing a tab on a maybe would make it flicker in a moment after
  * the page settles. Qibla joins this list when it is built; the bar is deliberately data-driven
  * so that is one entry rather than a layout change.
@@ -98,16 +105,18 @@ export function dashboardLanding(route: Route, openedFromDashboard: boolean): st
  *
  * Pure, so the rule can be tested without a browser.
  */
-export function tabsFor(appeals: number | null, secure = false, masjid = false): Tab[] {
-  const tabs: Tab[] = [{ route: '/', label: 'Salah', icon: Clock3 }];
+export function tabsFor(appeals: number | null, secure = false): Tab[] {
+  const tabs: Tab[] = secure
+    ? [
+        { route: '/', label: 'Near me', icon: MapPin },
+        { route: '/masjid', label: 'Masjid', icon: MasjidIcon },
+      ]
+    : [{ route: '/', label: 'Masjid', icon: MasjidIcon }];
   if (appeals && appeals > 0) tabs.push({ route: '/give', label: 'Donate', icon: HandCoins });
   // **Only over the tunnel.** A browser will not hand a plain-HTTP page a location at all, so on
   // the masjid's own wifi this tab is a screen that can never do anything — the same rule as
   // install and notifications (docs/DESIGN_LANGUAGE.md). Hidden rather than shown-and-broken.
   if (secure) tabs.push({ route: '/qibla', label: 'Qibla', icon: Compass });
-  // Only when the admin chose it AND there is a card to put on it (the caller decides both).
-  // Otherwise the card is at the top of Settings, as it always was.
-  if (masjid) tabs.push({ route: '/masjid', label: 'Masjid', icon: MasjidIcon });
   tabs.push({ route: '/settings', label: 'Settings', icon: Settings2 });
   return tabs;
 }
@@ -190,8 +199,7 @@ export function App(): JSX.Element {
   // Fetched here rather than in the page, because the TAB BAR needs to know whether there is a
   // Donate tab at all — and because doing it per page would re-request on every switch.
   const appeals = useCampaigns(!isAdmin);
-  const masjidTab = !!info?.contactTab && hasContact(info.contact);
-  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure, masjidTab), [appeals, secure, masjidTab]);
+  const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure), [appeals, secure]);
 
   /**
    * The onboarding page is its own world: its own header, no tabs, and no install modal over
@@ -342,9 +350,37 @@ export function App(): JSX.Element {
             has. */}
         {!isAdmin && !bare && <MasjidHeader name={times?.masjid?.name || 'Prayer times'} />}
 
-        {route === '/' &&
+        {/* The root waits for the bootstrap: whether it is Near me or the masjid's times depends
+            on `secure`, and drawing one then swapping to the other is a page that jumps. */}
+        {route === '/' && !info && (
+          <main className="centre-wrap">
+            <span className="spinner" />
+          </main>
+        )}
+
+        {route === '/' && info && secure && (
+          <NearMe
+            secure={secure}
+            masjidCalc={info.calc}
+            language={times?.masjid?.language ?? 'en'}
+            hourCycle={times?.masjid?.hourCycle ?? '12'}
+          />
+        )}
+
+        {/* The masjid's own times, and under them how to reach it. */}
+        {(route === '/masjid' || (route === '/' && info && !secure)) &&
           (times ? (
-            <Today data={times} feed={feed} />
+            <Today
+              data={times}
+              feed={feed}
+              bottom={
+                info?.contact && hasContact(info.contact) ? (
+                  <div className="today__contact">
+                    <ContactCard contact={info.contact} name={times.masjid?.name || info.installName || ''} />
+                  </div>
+                ) : null
+              }
+            />
           ) : (
             <main className="centre-wrap">
               <span className="spinner" />
@@ -355,18 +391,12 @@ export function App(): JSX.Element {
 
         {route === '/qibla' && <Qibla secure={secure} />}
 
-        {/* Not until the bootstrap answers: "no contact details yet" on a maybe would flash. */}
-        {route === '/masjid' && info && (
-          <MasjidInfo contact={info?.contact ?? null} name={times?.masjid?.name || info?.installName || ''} />
-        )}
-
         {route === '/settings' && (
           <Settings
             secure={secure}
             jumuah={jumuah}
             installed={install.installed}
-            contact={info?.contactTab ? null : (info?.contact ?? null)}
-            masjidName={times?.masjid?.name || info?.installName || ''}
+            masjidCalc={info?.calc}
           />
         )}
 
@@ -387,7 +417,7 @@ export function App(): JSX.Element {
         )}
         {route === 'unknown' && <NotFound onHome={go('/')} />}
 
-        {!isAdmin && route === '/' && times?.masjid && (
+        {!isAdmin && (route === '/' || route === '/masjid') && times?.masjid && (
           <InstallPrompt
             route={install.route}
             os={install.os}

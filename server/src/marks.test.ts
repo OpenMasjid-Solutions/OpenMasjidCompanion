@@ -183,26 +183,24 @@ test('a nonsense body is refused rather than coerced', async () => {
 });
 
 /**
- * The other masjid-wide "where is it drawn" switch, here because this file already has a signed-in
- * server to hand: whether the contact card gets a Masjid tab of its own instead of Settings.
- * Saved with the contact form, read by every phone from the bootstrap.
+ * The other masjid-wide setting a phone reads: how the "Near me" tab calculates by default. Here
+ * because this file already has a signed-in server to hand.
  */
-test('the contact card can be given its own tab, and put back in Settings', async () => {
+test('the masjid sets the calculation method every phone starts from', async () => {
   const s = await scenario();
   try {
     const token = await signIn(s.app);
-    const onTab = async () => (await s.app.inject({ method: 'GET', url: '/api/app' })).json<{ data: { contactTab: boolean } }>().data.contactTab;
+    const calcOf = async () => (await s.app.inject({ method: 'GET', url: '/api/app' })).json<{ data: { calc: unknown } }>().data.calc;
     const save = (body: object) =>
-      s.app.inject({ method: 'POST', url: '/api/admin/contact', headers: { cookie: `${COOKIE}=${token}` }, payload: body });
+      s.app.inject({ method: 'POST', url: '/api/admin/calc', headers: { cookie: `${COOKIE}=${token}` }, payload: body });
 
-    assert.equal(await onTab(), false, 'Settings is the default');
-    assert.equal((await save({ phone: '020 7946 0000', tab: true })).statusCode, 200);
-    assert.equal(await onTab(), true);
-    const back = await save({ phone: '020 7946 0000' });
-    assert.equal(back.json<{ data: { tab: boolean } }>().data.tab, false, 'leaving it out puts it back');
-    assert.equal(await onTab(), false);
-    await save({ phone: '020 7946 0000', tab: 'yes' });
-    assert.equal(await onTab(), false, 'only a literal true turns it on');
+    assert.deepEqual(await calcOf(), { method: 'mwl', asr: 'standard' }, 'until the admin chooses');
+    assert.equal((await save({ method: 'moonsighting', asr: 'hanafi' })).statusCode, 200);
+    assert.deepEqual(await calcOf(), { method: 'moonsighting', asr: 'hanafi' });
+    assert.equal((await save({ method: 'made-up', asr: 'hanafi' })).statusCode, 400, 'only a method the phone can calculate');
+    assert.deepEqual(await calcOf(), { method: 'moonsighting', asr: 'hanafi' }, 'and nothing changed');
+    const anon = await s.app.inject({ method: 'POST', url: '/api/admin/calc', payload: { method: 'mwl', asr: 'standard' } });
+    assert.equal(anon.statusCode, 401, 'a musalli cannot set it for everybody');
   } finally {
     await s.cleanup();
   }

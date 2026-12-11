@@ -6,7 +6,9 @@
  *
  * The design follows docs/DESIGN_LANGUAGE.md. What matters underneath it:
  *
- *  • **Every time on this page came from Display.** Nothing here computes one.
+ *  • **Every time on this page came from Display** — except on the "Near me" tab, which hands
+ *    this same component times calculated for the phone's position (calc.ts) with `calculated`
+ *    set, so it says so and drops the Iqamah column. Nothing in here computes a time either way.
  *  • **Every time is the MASJID's wall clock**, in the timezone the payload carries — not the
  *    reader's. Someone opening this in another country sees the masjid's times, as they read on
  *    the wall inside the building.
@@ -71,7 +73,21 @@ export function useMinuteTick(): number {
   return now;
 }
 
-export function Today({ data, feed }: { data: Timetable; feed?: FeedMeta | null }): JSX.Element {
+export function Today({
+  data,
+  feed,
+  calculated = false,
+  top,
+  bottom,
+}: {
+  data: Timetable;
+  feed?: FeedMeta | null;
+  /** Times worked out for a position rather than a masjid's: one "Begins" column, no Iqamah. */
+  calculated?: boolean;
+  /** Drawn above the hero (the "Near me" place line) and below the times (the masjid's contact card). */
+  top?: React.ReactNode;
+  bottom?: React.ReactNode;
+}): JSX.Element {
   const now = useMinuteTick();
   const [offset, setOffset] = useState(0);
   const [view, setView] = useState<'day' | 'month'>('day');
@@ -166,6 +182,7 @@ export function Today({ data, feed }: { data: Timetable; feed?: FeedMeta | null 
 
   return (
     <main className="today" {...swipe}>
+      {top}
       {/* A LIVE REGION ON THE PRAYER, NOT ON THE COUNTDOWN (spec §7: "live regions for anything
           that changes on its own — a prayer time rolling over").
 
@@ -230,8 +247,10 @@ export function Today({ data, feed }: { data: Timetable; feed?: FeedMeta | null 
           <span role="columnheader">
             <span className="sr-only">Prayer</span>
           </span>
-          <span role="columnheader">Adhan</span>
-          <span role="columnheader">Iqamah</span>
+          {/* Calculated: the time a prayer comes in, in the big column, and nothing claiming to
+              be a jamāʿah. */}
+          <span role="columnheader">{calculated ? '' : 'Adhan'}</span>
+          <span role="columnheader">{calculated ? 'Begins' : 'Iqamah'}</span>
         </div>
         {slots.map((slot, i) => (
           <TimeRow
@@ -240,11 +259,14 @@ export function Today({ data, feed }: { data: Timetable; feed?: FeedMeta | null 
             masjid={masjid}
             state={rowState(slot, day.date, zone, now, isToday, position.current?.at ?? 0)}
             changed={changed.has(slot.key as DailyKey)}
+            calculated={calculated}
           />
         ))}
       </div>
 
       {data.stale && <StaleNote at={data.at} />}
+
+      {bottom}
     </main>
   );
 }
@@ -275,7 +297,19 @@ function rowState(slot: Slot, date: string, zone: string, now: number, isToday: 
  * Marked up with ARIA table roles rather than a <table>: the current prayer is outlined as a
  * whole row, which is awkward on table cells, and CSS grid gives the alignment for nothing.
  */
-function TimeRow({ slot, masjid, state, changed }: { slot: Slot; masjid: Masjid; state: RowState; changed: boolean }): JSX.Element {
+function TimeRow({
+  slot,
+  masjid,
+  state,
+  changed,
+  calculated = false,
+}: {
+  slot: Slot;
+  masjid: Masjid;
+  state: RowState;
+  changed: boolean;
+  calculated?: boolean;
+}): JSX.Element {
   const cls = ['time-row', state === 'past' && 'time-row--past', state === 'now' && 'time-row--now', slot.sunEvent && 'time-row--sun']
     .filter(Boolean)
     .join(' ');
@@ -306,7 +340,7 @@ function TimeRow({ slot, masjid, state, changed }: { slot: Slot; masjid: Masjid;
         {slot.label}
       </span>
       <span className="time-row__adhan tnum" role="cell">
-        {fmt(slot.adhan)}
+        {calculated ? '' : fmt(slot.adhan)}
       </span>
       {/* Coloured when this is the day the masjid changed this jamā'ah — the same comparison the
           month view marks the day with. No note beside it: someone who knows their usual time
@@ -316,7 +350,7 @@ function TimeRow({ slot, masjid, state, changed }: { slot: Slot; masjid: Masjid;
           in the same `.sr-only` the column headings use, so nothing is added to the page a
           sighted reader can see — the ask was no visible note, not no information. */}
       <span className={changed ? 'time-row__iqamah time-row__iqamah--changed tnum' : 'time-row__iqamah tnum'} role="cell">
-        {fmt(slot.iqamah)}
+        {fmt(calculated ? slot.adhan : slot.iqamah)}
         {changed && <span className="sr-only">, Iqamah changed</span>}
       </span>
     </div>

@@ -1879,3 +1879,25 @@ is left as it was; on the LAN nothing changes, including the platform's own fron
 
 The Remote access card no longer says the app "can only be opened inside your building" — the admin
 may be reading it from outside.
+
+## Near me and Masjid — the app opens on where the phone is (0.3.1-dev.4)
+
+Hasan, 2026-12-11. The first tab is now **Near me**: the phone's town and the day's prayer times
+**calculated** for that spot. The masjid's own timetable from Display moved to a **Masjid** tab,
+with the contact card underneath it; Settings no longer carries the contact card.
+
+- **The rule this amends.** "This app never calculates prayer times" (CLAUDE.md §2) now reads
+  "never calculates the *masjid's*". Near me is the only exception, and it is fenced: `calc.ts`
+  (the `adhan` library) produces the same `Day` shape with `iqamah: null`, `Today` draws it with
+  `calculated` (one "Begins" column, a "Calculated · method" line), and nothing it produces reaches
+  the push scheduler or the masjid's days.
+- **Method.** The admin chooses one method and Asr rule (`/api/admin/calc`, stored as `calc`,
+  served on the bootstrap) so calculated times near the masjid agree with how it reckons. A
+  musalli can override both on their own phone (`prefs.calcMethod` / `calcAsr`, '' = follow the
+  masjid). The id list exists twice — `web/src/calc.ts` and `server/src/place.ts` — and
+  `place.test.ts` asserts they match.
+- **Location.** Asked on open; held in a module variable for the visit (as the Qibla bearing is)
+  and never stored. The town name comes from our server's relay to Nominatim, rounded to two
+  decimals (~1 km), cached a day, one request a second. No name is an ordinary answer.
+- **The LAN.** A browser gives no location to plain http, so on the masjid's wifi there is no
+  Near me at all and `/` is the masjid's timetable, as before — a hallway screen is unaffected.

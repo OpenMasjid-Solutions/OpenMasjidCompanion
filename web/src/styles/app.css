@@ -660,6 +660,27 @@ h1, h2, h3, p { margin: 0; }
 }
 .stale-note svg { flex: none; margin-block-start: 0.15rem; color: var(--coral); }
 
+/* The "Near me" tab's place line, above the hero: where these times are for, and that they are
+   calculated rather than the masjid's. */
+.nearme { margin-block: 0.25rem 0.75rem; text-align: center; color: var(--ink-scene); text-shadow: var(--text-shadow-scene); }
+.nearme__place { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; font-size: 1rem; }
+.nearme__place svg { flex: none; color: var(--coral); }
+.nearme__how { margin-block-start: 0.2rem; font-size: 0.8rem; color: var(--ink-scene-muted); }
+.nearme__how a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* The masjid's contact card, under its times on the Masjid tab. */
+.today__contact { margin-block-start: 1.35rem; }
+
+/* Dropdowns on the musalli Settings cards: the scene's ink, and the OS's own colours inside the
+   open list, which the browser draws outside the card. */
+.set-label { color: var(--ink-scene-muted); }
+.set-select {
+  color: var(--ink-scene);
+  background: color-mix(in srgb, var(--scene-base) 60%, transparent);
+  border-color: color-mix(in srgb, var(--ink-scene) 22%, transparent);
+}
+.set-select option { color: CanvasText; background: Canvas; }
+
 /* The saved-copy notice (Today.tsx). Sits ABOVE the times and is weighted a little harder than
    the stale marker below them — not as an error, but because a reader who skims past it may act
    on a time that has since moved. Same shape as .stale-note so the two never look like two

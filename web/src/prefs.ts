@@ -22,6 +22,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
 import type { SkyMode } from './periodTheme';
+import { isAsr, isMethod, type AsrRule, type MethodId } from './calc';
 
 export interface Prefs {
   theme: 'system' | 'dark' | 'light';
@@ -44,6 +45,14 @@ export interface Prefs {
    * is right: somebody who silenced their handset has already answered.
    */
   haptics: boolean;
+  /**
+   * How the "Near me" tab calculates on THIS phone. '' means "follow the masjid" — the method
+   * and Asr rule the admin chose — and is the default, so somebody standing beside the masjid
+   * sees calculated times that agree with how it reckons. Only someone who wants otherwise
+   * picks one. Per-browser, never sent anywhere.
+   */
+  calcMethod: '' | MethodId;
+  calcAsr: '' | AsrRule;
   wallpaper: string;
   /** Optional custom wallpaper image URL — overrides the preset when set. */
   wallpaperImage: string;
@@ -71,7 +80,7 @@ export interface Prefs {
 export const OPENED_FROM_DASHBOARD = typeof location !== 'undefined' && /(?:^|[#&])omos=/.test(location.hash);
 
 const KEY = 'omc-prefs';
-const DEFAULTS: Prefs = { theme: 'system', sky: 'period', haptics: true, wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
+const DEFAULTS: Prefs = { theme: 'system', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
 
 /** Accent palette — mirrors OpenMasjidOS so the app matches the dashboard's accent.
  *  cyan is the tokens' built-in primary, so selecting it just clears the overrides. */
@@ -265,7 +274,15 @@ function load(): Prefs {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
     const stored = JSON.parse(raw) as Partial<Prefs>;
-    return { ...DEFAULTS, ...stored, sky: normSky(stored.sky), haptics: stored.haptics !== false };
+    return {
+      ...DEFAULTS,
+      ...stored,
+      sky: normSky(stored.sky),
+      haptics: stored.haptics !== false,
+      // A method a later build dropped falls back to the masjid's rather than breaking the tab.
+      calcMethod: isMethod(stored.calcMethod) ? stored.calcMethod : '',
+      calcAsr: isAsr(stored.calcAsr) ? stored.calcAsr : '',
+    };
   } catch {
     return { ...DEFAULTS };
   }

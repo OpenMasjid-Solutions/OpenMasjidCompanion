@@ -61,8 +61,8 @@ test('THE QIBLA TAB IS TUNNEL-ONLY', async () => {
   // shown a button that leads to a dead end.
   const { tabsFor } = await import('./App');
   assert.deepEqual(tabsFor(0, false).map((t) => t.route), ['/', '/settings'], 'on the LAN, no Qibla');
-  assert.deepEqual(tabsFor(0, true).map((t) => t.route), ['/', '/qibla', '/settings']);
-  assert.deepEqual(tabsFor(2, true).map((t) => t.route), ['/', '/give', '/qibla', '/settings']);
+  assert.deepEqual(tabsFor(0, true).map((t) => t.route), ['/', '/masjid', '/qibla', '/settings']);
+  assert.deepEqual(tabsFor(2, true).map((t) => t.route), ['/', '/masjid', '/give', '/qibla', '/settings']);
 });
 
 test('SETTINGS IS LAST, WHATEVER ELSE IS THERE', async () => {
@@ -72,12 +72,10 @@ test('SETTINGS IS LAST, WHATEVER ELSE IS THERE', async () => {
   const { tabsFor } = await import('./App');
   for (const appeals of [null, 0, 1, 9]) {
     for (const secure of [false, true]) {
-      for (const masjid of [false, true]) {
-        const routes = tabsFor(appeals, secure, masjid).map((t) => t.route);
-        assert.equal(routes[0], '/', `Salah first (appeals=${appeals}, secure=${secure}, masjid=${masjid})`);
-        assert.equal(routes[routes.length - 1], '/settings', `Settings last (appeals=${appeals}, secure=${secure}, masjid=${masjid})`);
-        assert.equal(new Set(routes).size, routes.length, 'and no route is drawn twice');
-      }
+      const routes = tabsFor(appeals, secure).map((t) => t.route);
+      assert.equal(routes[0], '/', `the root first (appeals=${appeals}, secure=${secure})`);
+      assert.equal(routes[routes.length - 1], '/settings', `Settings last (appeals=${appeals}, secure=${secure})`);
+      assert.equal(new Set(routes).size, routes.length, 'and no route is drawn twice');
     }
   }
 });
@@ -88,7 +86,7 @@ test('the bar is drawn on every install, because Settings is always a place to g
   // What changed is that there is now genuinely a second place on every install, so the guard no
   // longer fires. If Settings is ever removed, this is the test that says the guard matters again.
   const { tabsFor } = await import('./App');
-  assert.ok(tabsFor(0).length >= 2, 'Salah and Settings');
+  assert.ok(tabsFor(0).length >= 2, 'Masjid and Settings');
   assert.ok(tabsFor(1).length >= 2);
 });
 
@@ -99,13 +97,16 @@ test('the appeals page is a route of its own, and unknown paths still are not', 
   assert.equal(routeOf('/donate'), 'unknown');
 });
 
-test('THE MASJID TAB IS THE ADMIN’S CHOICE, and sits just before Settings', async () => {
-  // Off by default: the contact card lives at the top of Settings unless the masjid asked for a
-  // tab of its own (Admin → How to reach you).
+test('NEAR ME FIRST, THE MASJID SECOND — and on the LAN the masjid is the root', async () => {
+  // Over the tunnel the app opens on times calculated for where the phone is, with the masjid's
+  // own timetable the next tab. On the masjid's wifi a browser gives no location at all, so a
+  // kiosk or hallway screen gets the masjid's times at the root, exactly as before.
   const { tabsFor } = await import('./App');
-  assert.deepEqual(tabsFor(0).map((t) => t.route), ['/', '/settings'], 'not asked for, no tab');
-  assert.deepEqual(tabsFor(0, false, true).map((t) => t.route), ['/', '/masjid', '/settings']);
-  assert.deepEqual(tabsFor(2, true, true).map((t) => t.route), ['/', '/give', '/qibla', '/masjid', '/settings']);
+  const secure = tabsFor(0, true);
+  assert.deepEqual(secure.slice(0, 2).map((t) => [t.route, t.label]), [['/', 'Near me'], ['/masjid', 'Masjid']]);
+  const lan = tabsFor(0, false);
+  assert.deepEqual(lan[0].label, 'Masjid');
+  assert.ok(!lan.some((t) => t.label === 'Near me'), 'no Near me without a secure context');
   assert.equal(routeOf('/masjid'), '/masjid');
   assert.equal(routeOf('/masjid/'), '/masjid');
   assert.equal(routeOf('/mosque'), 'unknown', 'a near-miss is not silently accepted');
