@@ -137,7 +137,7 @@ export type TimetableFeed = z.infer<typeof FeedSchema>;
 
 /** Parse or return null. `brokerCall` turns null into a `bad_payload` failure, so a malformed
  *  answer degrades a feature rather than throwing inside a request. */
-function parseWith<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, label: string): (raw: unknown) => T | null {
+function parseWith<T>(schema: z.ZodType<T>, label: string): (raw: unknown) => T | null {
   return (raw) => {
     const r = schema.safeParse(raw);
     if (r.success) return r.data;

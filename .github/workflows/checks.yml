@@ -153,6 +153,10 @@ jobs:
       - run: npm test
         working-directory: server
 
+      # The same gate as the web half: this is the half that answers the internet.
+      - run: npm audit --audit-level=high
+        working-directory: server
+
   web:
     name: web — typecheck, build, test, audit
     runs-on: ubuntu-latest
