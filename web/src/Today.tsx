@@ -103,10 +103,13 @@ export function Today({
   const masjid = data.masjid;
   const zone = masjid?.timezone ?? 'UTC';
 
-  const todayIndex = useMemo(() => {
+  /** Saved times run out after about five weeks offline. Then nothing here is today, and nothing
+   *  may say it is: the nearest day is shown under its own date. */
+  const [todayIndex, hasToday] = useMemo(() => {
     const today = todayInZone(now, zone);
     const i = data.days.findIndex((d) => d.date === today);
-    return i >= 0 ? i : 0;
+    if (i >= 0) return [i, true];
+    return [data.days.length > 0 && data.days[0].date < today ? data.days.length - 1 : 0, false];
   }, [data.days, now, zone]);
 
   const index = Math.min(data.days.length - 1, Math.max(0, todayIndex + offset));
@@ -159,7 +162,7 @@ export function Today({
   if (!masjid || !day) return <NotSetUp />;
 
   const slots = slotsFor(day);
-  const isToday = index === todayIndex;
+  const isToday = hasToday && index === todayIndex;
   /** Which jamā'āt this masjid changed on this day. The same rule the month view marks with. */
   const changed = changedOn(data.days, day.date, data.marks ?? MONTH_MARKS);
 
@@ -169,7 +172,7 @@ export function Today({
         days={data.days}
         masjid={masjid}
         marks={data.marks ?? MONTH_MARKS}
-        today={data.days[todayIndex]?.date ?? day.date}
+        today={todayInZone(now, zone)}
         anchor={day.date}
         onAnchor={(date) => {
           const i = data.days.findIndex((d) => d.date.slice(0, 7) === date.slice(0, 7));
@@ -199,9 +202,9 @@ export function Today({
           polite-live and the ticking number is explicitly not. */}
       <section className="hero">
         <h1 className="hero__now" aria-live="polite">
-          {position.label || masjid.name}
+          {(hasToday && position.label) || masjid.name}
         </h1>
-        {position.next && (
+        {hasToday && position.next && (
           <p className="hero__until tnum" aria-live="off">
             {formatUntil(position.until)} until {position.next.label}
           </p>
@@ -213,7 +216,7 @@ export function Today({
       <div className="todaybar">
         {isToday ? (
           <span className="arc__chip">Today</span>
-        ) : (
+        ) : !hasToday ? null : (
           // An arrow pointing back the way today lies, so it reads as "go back to today" rather
           // than as a label. Replaces a chip that used to print the weekday, which was both
           // redundant — the full date is directly below it — and wrong (it printed the comma).
@@ -245,6 +248,12 @@ export function Today({
 
       {/* ABOVE the times, deliberately. This changes how every number below it should be read,
           and a caveat underneath a list is a caveat found after the decision was made. */}
+      {!hasToday && (
+        <Note tone="warn">
+          Today&rsquo;s times aren&rsquo;t here yet, so these are for the date above. Connect to the internet to get
+          today&rsquo;s.
+        </Note>
+      )}
       <CacheNote feed={feed} serverAt={data.at} now={now} locale={masjid.language} />
 
       {/* Keyed on the date so a day change remounts and the slide replays. */}

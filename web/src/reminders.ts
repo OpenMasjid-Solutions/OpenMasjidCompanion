@@ -153,7 +153,8 @@ export function useReminders(secure: boolean): Reminders {
       return;
     }
     let alive = true;
-    void (async () => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const check = async () => {
       try {
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
@@ -164,9 +165,17 @@ export function useReminders(secure: boolean): Reminders {
         }
         const r = await api.post<{ prefs: Prefs | null }>('/api/public/push/prefs', { endpoint: sub.endpoint });
         if (!alive) return;
+        // Not an answer. Saying "off" would invite a tap on Turn on, which replaces the choices
+        // this phone already made with the defaults.
+        if (!r.ok) {
+          setError('We couldn’t check your reminders just now. We’ll keep trying.');
+          retry = setTimeout(() => void check(), 10_000);
+          return;
+        }
+        setError('');
         // Subscribed at the browser but unknown to the server — a restored backup, or a
         // volume that was replaced. Treated as off, so the next tap re-registers it.
-        if (r.ok && r.data.prefs) {
+        if (r.data.prefs) {
           setPrefs(r.data.prefs);
           setOn(true);
         } else {
@@ -175,9 +184,11 @@ export function useReminders(secure: boolean): Reminders {
       } catch {
         if (alive) setOn(false);
       }
-    })();
+    };
+    void check();
     return () => {
       alive = false;
+      clearTimeout(retry);
     };
   }, [blocker]);
 

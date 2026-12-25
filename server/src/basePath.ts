@@ -96,6 +96,25 @@ export function withBase(base: string, p: string): string {
  */
 const SAFE_PATH_CHARS = /[^\w/-]/g;
 
+/** The dashboard's look, as the admin page carries it. */
+export interface InlineLook {
+  theme?: 'dark' | 'light' | 'system';
+  wallpaper?: string;
+  accent?: string;
+}
+
+/**
+ * The parts of the dashboard's look the admin page needs before its first paint.
+ *
+ * Written into a script tag, so only plain lowercase words get through. The wallpaper IMAGE is
+ * left to the relay: it can be large, and it is not what makes a page flash.
+ */
+export function inlineLook(a: { theme?: string; wallpaper?: string; accent?: string }): InlineLook {
+  const word = (v: string | undefined) => (v && /^[a-z0-9-]{1,40}$/.test(v) ? v : undefined);
+  const theme = a.theme === 'dark' || a.theme === 'light' || a.theme === 'system' ? a.theme : undefined;
+  return { theme, wallpaper: word(a.wallpaper), accent: word(a.accent) }; // JSON drops the undefined
+}
+
 /**
  * Serve `index.html` with the base path baked in, two ways, because the browser needs
  * both and they are not interchangeable:
@@ -110,10 +129,11 @@ const SAFE_PATH_CHARS = /[^\w/-]/g;
  * One built image works at the root and under any prefix because this is done per
  * request, not at build time.
  */
-export function injectBase(html: string, base: string): string {
+export function injectBase(html: string, base: string, look?: InlineLook): string {
   const safe = base.replace(SAFE_PATH_CHARS, '');
+  const lookJs = look ? `;window.__OMOS_LOOK__=${JSON.stringify(look)}` : '';
   const head =
-    `<base href="${safe}/">\n    <script>window.__OMOS_BASE__=${JSON.stringify(safe)}</script>`;
+    `<base href="${safe}/">\n    <script>window.__OMOS_BASE__=${JSON.stringify(safe)}${lookJs}</script>`;
   // Vite emits a bare `<head>`, but match attributes too so a future template change
   // cannot silently turn this into a no-op that only shows up behind the tunnel.
   const m = /<head(\s[^>]*)?>/i.exec(html);

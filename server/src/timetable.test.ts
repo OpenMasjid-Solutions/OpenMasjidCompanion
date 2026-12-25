@@ -608,3 +608,17 @@ test('the picker’s list comes through, and a broker failure is an answer not a
     assert.equal(ok.data.timetables[0].id, 'tt_main');
   });
 });
+
+test('A PROBLEM FIXED IN DISPLAY CLEARS AS SOON AS SOMEBODY ASKS, not at the next poll', () =>
+  withService(async (svc, fake) => {
+    const good = fake.reply;
+    svc.setChosen('tt_main');
+    fake.reply = { status: 409, body: { error: 'no_location' } } as typeof good;
+    assert.equal((await svc.get()).failure?.code, 'no_location');
+
+    fake.reply = good;
+    assert.equal((await svc.get()).failure?.code, 'no_location', 'still inside the back-off, which is why the panel asks with refresh');
+    const now = await svc.refresh();
+    assert.equal(now.failure, null);
+    assert.ok(now.feed);
+  }));

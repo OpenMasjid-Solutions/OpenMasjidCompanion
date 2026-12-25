@@ -323,9 +323,11 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of all) {
-        // Same-origin is enough: the app may be on any of its own routes, and dragging
-        // someone from the Donate tab back to Salah is not what they asked for.
-        if (new URL(client.url).origin === self.location.origin && 'focus' in client) return client.focus();
+        // Any of our own routes will do: dragging someone from the Donate tab back to Salah is
+        // not what they asked for. But OURS, by path: every OpenMasjid app shares this origin.
+        const at = new URL(client.url);
+        const ours = at.origin === self.location.origin && (at.pathname === BASE || at.pathname.startsWith(SHELL));
+        if (ours && 'focus' in client) return client.focus();
       }
       if (self.clients.openWindow) return self.clients.openWindow(target);
       return undefined;

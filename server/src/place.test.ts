@@ -57,3 +57,12 @@ test('an unreachable service is no name, never an error', async () => {
   const lookup = makePlaceLookup('test', 'http://127.0.0.1:1/reverse');
   assert.deepEqual(await lookup(10, 10), { name: '', country: '' });
 });
+
+test('A FLOOD OF PLACES IS TURNED AWAY, not queued for hours', async () => {
+  const lookup = makePlaceLookup('test', 'http://127.0.0.1:1/reverse', 20);
+  let asked = 0;
+  // The first twenty wait their turn. Everybody after them is answered before any of those are.
+  const flood = Array.from({ length: 40 }, (_, i) => lookup(i, 0).then((p) => (i < 20 ? (asked += 1) : assert.deepEqual([p.name, asked], ['', 0]))));
+  await Promise.all(flood);
+  assert.equal(asked, 20);
+});

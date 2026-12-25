@@ -13,7 +13,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-(globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x' } };
+(globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x', hostname: '192.168.1.31' } };
 const { Panel, SignedOut, Topbar, sectionOf } = await import('./Admin');
 const { hasLinks } = await import('./ContactForm');
 const { Toggle } = await import('./Card');
@@ -290,4 +290,55 @@ test('the empty, loading and failed screens each say which they are', () => {
   assert.match(failed, /role="alert"/);
   assert.doesNotMatch(failed, /spinner|No appeals yet/);
   assert.match(drawAppeals(appeals({ available: [item('a')], truncated: true })), /some may be missing/);
+});
+
+// ── The way back to OpenMasjidOS ─────────────────────────────────────────────
+
+const { DashboardAddress, OsFix, OsLink, osAddress } = await import('./osLink');
+const { Auth } = await import('./Auth');
+const { TimetablePicker } = await import('./Timetable');
+const at = (address: string, el: Parameters<typeof renderToStaticMarkup>[0]) =>
+  renderToStaticMarkup(createElement(DashboardAddress.Provider, { value: address }, el));
+
+test('THE DASHBOARD IS / THROUGH THE TUNNEL AND ITS OWN ADDRESS ON THE NETWORK', () => {
+  assert.equal(osAddress('/', '/settings/remote', 'omos.example.org'), '/settings/remote');
+  assert.equal(osAddress('http://192.168.1.31', '/', '192.168.1.31'), 'http://192.168.1.31/');
+  // Reached by name: signed in there at that name, so the name is kept, with OpenMasjidOS's port.
+  assert.equal(osAddress('http://192.168.1.31:8080', '/store', 'masjid.local'), 'http://masjid.local:8080/store');
+  assert.equal(osAddress('https://os.example.org', '/', '192.168.1.31'), 'https://os.example.org/');
+  for (const nowhere of ['', 'nonsense', 'javascript:alert(1)']) assert.equal(osAddress(nowhere, '/', 'x'), '', nowhere);
+});
+
+test('a hint is a link in a new tab, and plain words when there is nowhere to go', () => {
+  const hint = createElement(OsLink, { to: '/settings/alerts', children: 'Alerts' });
+  assert.match(at('/', hint), /^<a class="text-link" href="\/settings\/alerts" target="_blank" rel="noopener">Alerts/);
+  assert.match(at('/', hint), /opens in a new tab/);
+  assert.equal(at('', hint), '<b>Alerts</b>');
+});
+
+test('the remote access steps open the pages they name', () => {
+  const html = at('http://192.168.1.31', createElement(Panel, { section: 'times', status: status({ enabled: false }), statusError: '', loadStatus: async () => undefined }));
+  assert.match(html, /href="http:\/\/192\.168\.1\.31\/settings\/remote"/);
+  assert.match(html, /href="http:\/\/192\.168\.1\.31\/apps\/companion"/);
+});
+
+test('a problem comes with a link to where it is put right, when there is one', () => {
+  const fix = (code: string, app: 'display' | 'donations', address = '/') => at(address, createElement(OsFix, { code, app }));
+  assert.match(fix('no_location', 'display'), /href="\/apps\/display".*Open Display in OpenMasjidOS/);
+  assert.match(fix('not_shared', 'donations'), /href="\/apps\/donations".*Open Donations in OpenMasjidOS/);
+  assert.match(fix('not_granted', 'display'), /href="\/store".*Open the App Store/);
+  assert.equal(fix('timeout', 'display'), '');
+  assert.equal(fix('no_location', 'display', ''), '', 'standalone');
+
+  const broken = { ...status().timetable, problem: { code: 'no_location', message: 'No location.', retryable: false } };
+  assert.match(at('/', createElement(TimetablePicker, { status: broken, onChanged: () => undefined })), /No location\. <a class="text-link" href="\/apps\/display"/);
+});
+
+test('THE SIGN-IN PAGE LINKS TO THE DASHBOARD, and not to one that is not there', () => {
+  const session = { authed: false, needsSetup: false, hasPassword: false, passwordAllowed: false };
+  const page = (kind: 'use-dashboard' | 'platform-down', dashboard: string) =>
+    at(dashboard, createElement(Auth, { state: { kind, session: { ...session, sso: { enabled: true, reachable: true, dashboard } } }, onSignedIn: () => undefined }));
+  assert.match(page('use-dashboard', '/'), /<a class="btn btn--primary btn--block" href="\/">.*OpenMasjidOS dashboard<\/a>/);
+  assert.doesNotMatch(page('use-dashboard', ''), /<a /);
+  assert.doesNotMatch(page('platform-down', ''), /<a /);
 });

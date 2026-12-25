@@ -82,6 +82,13 @@ export interface Prefs {
  */
 export const OPENED_FROM_DASHBOARD = typeof location !== 'undefined' && /(?:^|[#&])omos=/.test(location.hash);
 
+declare global {
+  interface Window {
+    /** The dashboard's look, written into the admin page by our server (basePath.ts). */
+    __OMOS_LOOK__?: OmosAppearance;
+  }
+}
+
 const KEY = 'omc-prefs';
 const DEFAULTS: Prefs = { theme: 'dark', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
 
@@ -302,8 +309,12 @@ function load(): Prefs {
 
 let state: Prefs = load();
 const listeners = new Set<() => void>();
+/** The look came with the admin page, not from a dashboard hand-off: worn on this page and never
+ *  saved, so a musalli who typed /admin does not keep the masjid's wallpaper. */
+let borrowed = false;
 
 function persist() {
+  if (borrowed) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -329,9 +340,11 @@ export const prefsStore = {
    *  phone's own light/dark setting live. */
   hydrate() {
     const omos = readOmosFragment();
-    if (omos) {
-      // Opened from the dashboard → adopt its look and start following it.
-      state = { ...state, ...appearancePatch(omos), followOmos: true };
+    const look = omos ?? window.__OMOS_LOOK__;
+    if (look) {
+      // Opened from the dashboard, or straight at the admin page → its look, and follow it.
+      borrowed = !omos && !state.followOmos;
+      state = { ...state, ...appearancePatch(look), followOmos: true };
       persist();
     }
     applyTheme(state.theme);
@@ -356,7 +369,7 @@ export function usePrefs(): Prefs {
  * content and the browser blocks it.
  *
  * Only ever active after an `#omos=` hand-off, which in practice means the admin who opened
- * this from their dashboard. A musalli never opened a dashboard and should not inherit the
+ * this from their dashboard, or on the admin page itself. A musalli never opened a dashboard and should not inherit the
  * masjid's wallpaper onto their own phone.
  */
 export function useAppearanceSync(): void {

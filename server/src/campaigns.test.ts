@@ -66,6 +66,12 @@ test('PLAIN HTTP IS REFUSED ON A PUBLIC HOST, and the message says why', () => {
   assert.match(r.ok ? '' : r.error, /phones|internet/i);
 });
 
+test('a link cut off in the middle of a %-code says so, rather than failing', () => {
+  const r = parseShareLink('https://omos.example.org/donations/roof%E2%80');
+  assert.equal(r.ok, false);
+  assert.match(r.ok ? '' : r.error, /cut off or mistyped/);
+});
+
 test('a private address is allowed through, and flagged as inside-the-building only', () => {
   // A masjid testing on their own LAN is doing something reasonable. It just does not work for
   // anybody outside, so it is reported rather than blocked or silently accepted.

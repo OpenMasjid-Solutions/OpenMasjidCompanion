@@ -458,11 +458,13 @@ export class PushScheduler {
 
       let ok = false;
       let dead = false;
+      let landed = false;
       for (const d of due) {
         tally.attempted += 1;
         const { outcome, prompt } = await this.deliver(row, notificationFor(d, feed, row.prefs.beforeIqamah, url), subject);
         if (outcome === 'sent') {
           ok = prompt;
+          landed = true;
           result.sent += 1;
         } else if (outcome === 'gone') {
           dead = true;
@@ -482,7 +484,10 @@ export class PushScheduler {
         result.pruned += 1;
         return;
       }
-      this.subs.markSent(row.id, now, ok);
+      // A phone that answered last time gets one more try, on the next tick: its window stays where
+      // it is, and the miss just counted means it is not "proven" a second time.
+      if (row.proven && !landed) this.subs.markOutcome(row.id, now, false);
+      else this.subs.markSent(row.id, now, ok);
     });
     if (result.sent > 0) {
       this.lastSentAt = now;

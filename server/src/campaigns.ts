@@ -101,7 +101,12 @@ export function parseShareLink(raw: string): { ok: true; link: Link } | { ok: fa
     };
   }
 
-  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  let parts: string[];
+  try {
+    parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return { ok: false, error: 'That link looks cut off or mistyped. Copy it again from the appeal’s “Share” button in OpenMasjid Donations.' };
+  }
   const slug = parts.pop() ?? '';
   if (!slug) {
     return { ok: false, error: 'That’s the address of the Donations app itself, not of one appeal. Open the appeal and copy its share link.' };

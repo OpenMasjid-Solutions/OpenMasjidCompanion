@@ -27,6 +27,7 @@ import { RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { Card } from './Card';
+import { OsLink } from './osLink';
 
 export interface RemoteStatus {
   configured: boolean;
@@ -110,15 +111,13 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
       <p className="card-body">
         Phones outside your building can&rsquo;t open this app yet, so a poster would not work for them.
       </p>
-      {/* Deliberately words, not a link. The dashboard's address is a LAN one that the browser
-          reading this page may not be able to reach — sending someone to a link that times out
-          is worse than telling them where to click. */}
       <ol className="steps">
         <li>
-          In OpenMasjidOS, open <b>Settings → Remote access</b> and make sure it is on.
+          Open <OsLink to="/settings/remote">OpenMasjidOS → Settings → Remote access</OsLink> and make sure it is on.
         </li>
         <li>
-          Find <b>Companion</b> in your apps and tick <b>Share this app over the internet</b>.
+          Open <OsLink to="/apps/companion">Companion in your OpenMasjidOS apps</OsLink> and turn on{' '}
+          <b>Share this app over the internet</b>.
         </li>
         <li>Come back here and press Check again.</li>
       </ol>

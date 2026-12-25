@@ -22,7 +22,7 @@ import { z } from 'zod';
 import { config, ssoConfigured } from './config';
 import { makeLog } from './logger';
 import type { Store } from './store';
-import { getBasePath, injectBase, stripBasePath } from './basePath';
+import { getBasePath, injectBase, inlineLook, stripBasePath } from './basePath';
 import { COOKIE, MAX_AGE_MS, SSO_SESSION_MS, cookieOptions, hashPassword, makeToken, secureForRequest, tokenUser, verifyPassword, verifyToken } from './auth';
 import { LoginLimiter, dockerGateway, makeRateLimiter, visitorAddress } from './rateLimit';
 import { type Appearance, type LogoImage, clearSessionCache, fetchAppearance, fetchLogo, probePlatform, raiseAlert } from './fabric';
@@ -33,7 +33,7 @@ import { Icons, type IconKind, THEME_HEX } from './icons';
 import { buildManifest, installName } from './webmanifest';
 import { parseChangelog, readChangelog } from './changelog';
 import { Campaigns, type Choice, MAX_CHOSEN, choiceKey, parseShareLink } from './campaigns';
-import { ANNOUNCE_MAX_CHARS, SubscribeSchema, Subscriptions, type Vapid, sendOne, vapidKeys, vapidSubject } from './push';
+import { ANNOUNCE_MAX_CHARS, MAX_SUBSCRIPTIONS, SubscribeSchema, Subscriptions, type Vapid, sendOne, vapidKeys, vapidSubject } from './push';
 import { Analytics, VisitSchema } from './analytics';
 import { MAX_SCHEDULES, NewScheduleSchema, Schedules, nextRun } from './schedules';
 import { ContactSchema, getContact, hasAnyContact, setContact } from './contact';
@@ -177,10 +177,21 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * the router resolves to them. A standalone install has no platform to defer to and is left
    * as it was.
    */
-  const passwordAllowed = (req: FastifyRequest): boolean => {
-    if (!ssoConfigured()) return true;
+  const passwordAllowed = (req: FastifyRequest): boolean => !ssoConfigured() || !fromOutside(req);
+  const fromOutside = (req: FastifyRequest): boolean => {
     const xfp = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim().toLowerCase();
-    return !req.headers['cf-ray'] && xfp !== 'https';
+    return !!req.headers['cf-ray'] || xfp === 'https';
+  };
+
+  /**
+   * Where a link to the OpenMasjidOS dashboard goes: `/` through the tunnel, where it is the root
+   * of this same hostname, its own address on the masjid's network, and '' when there is nowhere
+   * to send anybody. The network address is never given out to a request from outside.
+   */
+  const dashboardFor = (req: FastifyRequest): string => {
+    if (!ssoConfigured()) return '';
+    if (!fromOutside(req)) return config.omosBaseUrl;
+    return cookiePath(req) === '/' ? '' : '/';
   };
   const PASSWORD_FROM_OUTSIDE =
     'From outside the masjid, open Companion from your OpenMasjidOS dashboard — it signs you in. This app’s own password only works inside the masjid.';
@@ -281,7 +292,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
         /** False from outside the masjid: the panel then offers no password box that would
          *  only ever be refused. */
         passwordAllowed: passwordAllowed(req),
-        sso: { enabled: ssoConfigured(), reachable },
+        sso: { enabled: ssoConfigured(), reachable, dashboard: reachable ? dashboardFor(req) : '' },
       },
     };
   });
@@ -761,6 +772,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     return {
       data: {
         subscribers: subs.count(),
+        /** No room for another phone, which only the admin can do anything about. */
+        full: subs.count() >= MAX_SUBSCRIPTIONS,
         /** How many would actually receive an announcement — the ones who have not turned
          *  notices off. Shown on the confirm step, because "send to 40 phones" has to be the
          *  real number and not the subscriber count. */
@@ -977,8 +990,9 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     // necessarily right. Not awaited: the admin should not wait on a re-derive to see the times.
     void icons.invalidate();
     // Fetch it straight away so the panel can show the admin what they just picked, and so a
-    // wrong choice is visible immediately rather than at the next poll.
-    const state = await timetable.get();
+    // wrong choice is visible immediately rather than at the next poll. `refresh`, because pressing
+    // the one already chosen is how somebody asks again after fixing it in Display.
+    const state = await timetable.refresh();
     return { data: summariseTimetable(state) };
   });
 
@@ -1143,7 +1157,21 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   // Read once; the prefix is substituted per request, so one image works at the root and
   // under any tunnel path without being rebuilt.
   const rawIndex = havePublic ? fs.readFileSync(indexPath, 'utf8') : '';
-  const sendIndexHtml = (reply: FastifyReply) => reply.type('text/html').send(injectBase(rawIndex, getBasePath()));
+  /**
+   * The admin page also carries the dashboard's look, so opening it directly (a bookmark, or the
+   * sign-in screen) is drawn in the right theme from the first frame. Never the musalli's pages:
+   * their look is not the dashboard's. Waits a moment for the answer, and no longer: a platform
+   * that is down must not hold up the page that says so.
+   */
+  const sendIndexHtml = async (req: FastifyRequest, reply: FastifyReply) => {
+    let look;
+    if (config.omosBaseUrl && /^\/admin(?:[/?]|$)/.test(req.url)) {
+      await Promise.race([appearanceCache.get(), new Promise((r) => setTimeout(r, 800).unref())]);
+      const known = appearanceCache.peek().value;
+      look = known && inlineLook(known);
+    }
+    return reply.type('text/html').send(injectBase(rawIndex, getBasePath(), look));
+  };
 
   // The admin panel is never cached — not by a browser, not by the service worker that arrives
   // in a later slice, and not by anything in between. Its shell is the same HTML as the
@@ -1154,7 +1182,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     if (u.startsWith('/admin') || u.startsWith('/api/admin')) reply.header('cache-control', 'no-store');
   });
 
-  if (havePublic) app.get('/', async (_req, reply) => sendIndexHtml(reply));
+  if (havePublic) app.get('/', async (req, reply) => sendIndexHtml(req, reply));
 
   // SPA fallback: client-side routes (/week, /admin, …) resolve to index.html; a request
   // that looks like a file still 404s rather than being handed the app shell, because a
@@ -1177,7 +1205,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     const pathname = url.split('?')[0];
     const looksLikeFile = path.extname(pathname) !== '';
     if (req.method === 'GET' && havePublic && !looksLikeFile && !url.startsWith('/api') && !url.startsWith('/healthz')) {
-      return sendIndexHtml(reply);
+      return sendIndexHtml(req, reply);
     }
     return reply.code(404).send({ error: 'Not found.' });
   });

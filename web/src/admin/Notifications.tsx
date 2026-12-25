@@ -23,6 +23,8 @@ import { Scheduled } from './Scheduled';
 
 export interface PushStatus {
   subscribers: number;
+  /** No room for another phone. */
+  full: boolean;
   /** Those who have not turned announcements off — the real size of a broadcast. */
   audience: number;
   lastAnnouncedAt: number;
@@ -138,6 +140,11 @@ export function Notifications(): JSX.Element {
             </div>
 
             {trouble && <Note tone="warn">{trouble}</Note>}
+            {status.full && (
+              <Note tone="warn">
+                This app has reached the most phones it can hold, so new ones can&rsquo;t sign up for reminders.
+              </Note>
+            )}
             {!status.enabled && (
               <Note tone="warn">
                 Remote access is off, so nobody can sign up yet. Turn it on under Prayer times &amp; masjid.

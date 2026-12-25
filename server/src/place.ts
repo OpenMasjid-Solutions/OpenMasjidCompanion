@@ -83,14 +83,17 @@ const CACHE_MAX = 1000;
 const CACHE_MS = 24 * 60 * 60_000;
 /** Nominatim's usage policy: at most one request a second, from the whole application. */
 const GAP_MS = 1100;
+/** Beyond this the answer comes too late to be worth having, and a flood would queue for hours. */
+const QUEUE_MAX = 20;
 
-export function makePlaceLookup(userAgent: string, endpoint = 'https://nominatim.openstreetmap.org/reverse') {
+export function makePlaceLookup(userAgent: string, endpoint = 'https://nominatim.openstreetmap.org/reverse', gapMs = GAP_MS) {
   const cache = new Map<string, { at: number; place: { name: string; country: string } }>();
   let queue: Promise<unknown> = Promise.resolve();
   let last = 0;
+  let waiting = 0;
 
   const ask = async (lat: number, lon: number): Promise<{ name: string; country: string }> => {
-    const wait = last + GAP_MS - Date.now();
+    const wait = last + gapMs - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     last = Date.now();
     try {
@@ -115,9 +118,11 @@ export function makePlaceLookup(userAgent: string, endpoint = 'https://nominatim
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.place;
     // One at a time, so the gap above holds however many phones ask at once.
+    if (waiting >= QUEUE_MAX) return { name: '', country: '' };
+    waiting += 1;
     const run = queue.then(() => ask(lat, lon));
     queue = run.catch(() => undefined);
-    const place = await run;
+    const place = await run.finally(() => (waiting -= 1));
     // An empty answer is not cached: it is usually a timeout, and the next phone should retry.
     if (place.name) {
       if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);

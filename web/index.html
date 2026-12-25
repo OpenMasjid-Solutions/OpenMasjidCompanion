@@ -40,12 +40,19 @@
       // Apply the persisted look before first paint, so opening the app in a dark room
       // never flashes a white screen. The full prefs module hydrates immediately after.
       try {
-        var p = JSON.parse(localStorage.getItem('omc-prefs') || '{}');
-        // Dark unless OpenMasjidOS handed over something else (storedTheme in prefs.ts).
-        var t = p.theme === 'light' ||
-          (p.theme === 'system' && p.followOmos === true && window.matchMedia('(prefers-color-scheme: light)').matches)
-          ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        var p = {}, l = window.__OMOS_LOOK__, h = /[#&]omos=([^&]+)/.exec(location.hash), t;
+        try { p = JSON.parse(localStorage.getItem('omc-prefs')) || {}; } catch (e) {}
+        // The dashboard's look: in the address when it opened us, else in the page (admin only).
+        try { if (h) l = JSON.parse(atob(h[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) {}
+        if (l) p = { theme: l.theme || p.theme, wallpaper: l.wallpaper || p.wallpaper, followOmos: true };
+        if (l || /\/admin(\/|$)/.test(location.pathname)) {
+          // Dark unless OpenMasjidOS handed over something else (storedTheme in prefs.ts).
+          t = p.theme === 'light' ||
+            (p.theme === 'system' && p.followOmos === true && window.matchMedia('(prefers-color-scheme: light)').matches);
+        } else {
+          t = p.sky === 'light'; // the musalli's pages, before the time of day is known (surfaceFor)
+        }
+        document.documentElement.setAttribute('data-theme', t ? 'light' : 'dark');
         if (p.wallpaper) document.documentElement.setAttribute('data-wallpaper', p.wallpaper);
       } catch (e) {}
     </script>

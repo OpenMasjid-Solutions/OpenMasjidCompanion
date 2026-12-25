@@ -20,6 +20,7 @@ import { api } from '../api';
 import { amount } from '../Give';
 import { Note } from '../ui';
 import { Card, Toggle } from './Card';
+import { OsFix } from './osLink';
 
 export interface AdminCampaign {
   /** The appeal's id in Donations. '' for a pasted link, which is known by its `url`. */
@@ -198,12 +199,14 @@ export function AppealsCard({
       {data?.source.message && (
         // Not having Donations here is a way of being set up, not a fault.
         <Note tone={linksOnly ? 'info' : 'warn'} icon={linksOnly ? undefined : <TriangleAlert size={16} aria-hidden="true" />}>
-          {data.source.message}
+          {data.source.message} <OsFix code={data.source.code} app="donations" />
         </Note>
       )}
 
       {data && !data.source.code && items.length === 0 && available.length === 0 && (
-        <Note>No appeals yet. Create one in OpenMasjid Donations and it will appear here.</Note>
+        <Note>
+          No appeals yet. Create one in OpenMasjid Donations and it will appear here. <OsFix code="empty" app="donations" />
+        </Note>
       )}
 
       {items.length > 0 && (

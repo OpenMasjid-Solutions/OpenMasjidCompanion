@@ -36,6 +36,9 @@ body {
 * { box-sizing: border-box; }
 button { font: inherit; color: inherit; cursor: pointer; }
 a { color: var(--color-primary); text-decoration: none; }
+/* A link inside a sentence takes the sentence's colour: an accent is not always readable as text. */
+.text-link { color: var(--color-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 0.15em; }
+.text-link svg, .note .text-link svg { color: inherit; margin: 0; margin-inline-start: 0.25rem; vertical-align: -0.1em; }
 h1, h2, h3, p { margin: 0; }
 
 /* Focus must be VISIBLE — the admin panel is operated by volunteers who may be on a
@@ -362,7 +365,7 @@ h1, h2, h3, p { margin: 0; }
 .profile-btn:hover { background: var(--color-btn-hover); }
 .menu {
   position: absolute; inset-block-start: calc(100% + 0.4rem); inset-inline-end: 0;
-  min-width: 13rem; padding: 0.35rem; z-index: 40;
+  min-width: 15rem; padding: 0.35rem; z-index: 40;
   border-radius: var(--radius-card);
   display: flex; flex-direction: column; gap: 0.1rem;
 }

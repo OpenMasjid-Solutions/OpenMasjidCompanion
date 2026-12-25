@@ -150,7 +150,10 @@ async function scenario(opts: { embedded?: boolean } = {}): Promise<Scenario> {
   const { Store } = require('./store') as typeof import('./store');
   const { buildServer } = require('./server') as typeof import('./server');
   const store = new Store(path.join(dir, 'data'));
-  const app = await buildServer({ store, publicDir: path.join(dir, 'nope') });
+  const publicDir = path.join(dir, 'public');
+  fs.mkdirSync(publicDir);
+  fs.writeFileSync(path.join(publicDir, 'index.html'), '<!doctype html><html><head></head><body></body></html>');
+  const app = await buildServer({ store, publicDir });
   await app.ready();
 
   return {
@@ -436,5 +439,52 @@ test('an undeclared alert id is refused by us before it is refused by the platfo
     assert.deepEqual(s.platform.alerts, [], 'it never left this process');
   } finally {
     await s.cleanup();
+  }
+});
+
+// ── The look the admin page arrives with ─────────────────────────────────────
+
+test('THE ADMIN PAGE ARRIVES WEARING THE DASHBOARD’S LOOK, and the musalli’s never does', async () => {
+  const s = await scenario();
+  const page = async (url: string) => (await s.app.inject({ method: 'GET', url })).body;
+  try {
+    // The very first request, before anything has warmed the cache.
+    assert.match(await page('/admin'), /window\.__OMOS_LOOK__=\{"theme":"light","wallpaper":"ocean","accent":"teal"\}<\/script>/);
+    assert.match(await page('/admin/share?x=1'), /__OMOS_LOOK__/);
+    for (const url of ['/', '/give', '/onboarding', '/administrator']) assert.doesNotMatch(await page(url), /__OMOS_LOOK__/, url);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('a look that is not plain words never reaches the page', async () => {
+  const s = await scenario();
+  s.platform.appearance = { theme: '</script><script>alert(1)//', wallpaper: '"};alert(1)//', accent: 'gold' };
+  try {
+    const { body } = await s.app.inject({ method: 'GET', url: '/admin' });
+    assert.match(body, /__OMOS_LOOK__=\{"accent":"gold"\}<\/script>/);
+    assert.doesNotMatch(body, /alert/);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('with no dashboard to ask, the admin page still opens, plainly', async () => {
+  const alone = await scenario({ embedded: false });
+  try {
+    const res = await alone.app.inject({ method: 'GET', url: '/admin' });
+    assert.equal(res.statusCode, 200);
+    assert.doesNotMatch(res.body, /__OMOS_LOOK__/);
+  } finally {
+    await alone.cleanup();
+  }
+  const s = await scenario();
+  await s.platform.close();
+  try {
+    const res = await s.app.inject({ method: 'GET', url: '/admin' });
+    assert.equal(res.statusCode, 200);
+    assert.doesNotMatch(res.body, /__OMOS_LOOK__/);
+  } finally {
+    await s.cleanup().catch(() => undefined);
   }
 });

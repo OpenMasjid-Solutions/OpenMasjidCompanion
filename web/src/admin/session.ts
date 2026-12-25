@@ -24,7 +24,12 @@ export interface Session {
   /** False from outside the masjid under OpenMasjidOS: the server refuses the password there, so
    *  no screen offers one. */
   passwordAllowed: boolean;
-  sso: { enabled: boolean; reachable: boolean };
+  sso: {
+    enabled: boolean;
+    reachable: boolean;
+    /** Where the OpenMasjidOS dashboard is from here, '' when there is nowhere to go. See osLink.tsx. */
+    dashboard: string;
+  };
 }
 
 /** What the panel should actually put on screen. Derived once, here, so no screen has to

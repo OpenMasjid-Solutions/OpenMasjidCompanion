@@ -1983,3 +1983,21 @@ contract and the rules are in CLAUDE.md §8; these are the reasons that are not 
   from the hostname's root, which is a different app behind the tunnel.
 - **A row that moves takes the keyboard with it.** Focus goes back to the button that was pressed, or
   to its opposite at the end of the list, and the change is announced.
+
+## The way back to OpenMasjidOS, and the first frame (after 0.3.1-dev.11)
+
+- **The LAN address keeps the page's own host name.** OpenMasjidOS tells us its address as a number,
+  but an admin who came by name is only signed in at that name. Same rule as OpenMasjidKiosk.
+- **`/` only when the request came through the tunnel AND under our prefix.** Without the prefix `/`
+  is this app, so there is no link rather than a wrong one.
+- **The admin page waits up to 0.8 s for the dashboard's look.** It is one LAN call, answered from the
+  relay's cache after the first. A platform that is down costs that wait and nothing more.
+- **A look that came with the page is not saved** (`borrowed` in `prefs.ts`). Anybody can type
+  `/admin`, and a musalli who does should not find the masjid's wallpaper on their prayer times.
+- **While a timetable problem is on screen the panel asks Display again** at once, on the way back to
+  the tab, and every 30 seconds. The server's own poll is every 15 minutes, which is right for phones
+  and far too slow for somebody who has just fixed it. Nothing extra runs when all is well.
+- **A reminder's second try is the next tick, not a wait inside this one.** With the masjid's internet
+  down every send fails, and waiting on each would hold the scheduler. The miss that is counted makes
+  the phone unproven, so there is exactly one more try.
+- **Twenty place names may wait at once.** They leave one a second, so a longer queue answers nobody.

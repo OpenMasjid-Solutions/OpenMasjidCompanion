@@ -32,6 +32,7 @@ import { Insights } from './Insights';
 import { ContactForm } from './ContactForm';
 import { CalcForm } from './CalcForm';
 import { Card } from './Card';
+import { DashboardAddress, OsLink } from './osLink';
 
 interface AdminStatus {
   remote: RemoteStatus;
@@ -91,6 +92,28 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
     if (signedIn) void loadStatus();
   }, [signedIn, loadStatus]);
 
+  /**
+   * A timetable problem is put right in Display, in another tab, and the server would only notice
+   * at its next poll, up to fifteen minutes later. So while this page is saying something is wrong
+   * it keeps asking: at once, on the way back to this tab, and every half minute.
+   */
+  const problem = signedIn && !expired && !!status?.timetable.problem;
+  useEffect(() => {
+    if (!problem) return;
+    const again = async () => {
+      if (document.hidden) return;
+      await api.post('/api/admin/timetable/refresh');
+      await loadStatus();
+    };
+    void again();
+    const timer = setInterval(() => void again(), 30_000);
+    document.addEventListener('visibilitychange', again);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', again);
+    };
+  }, [problem, loadStatus]);
+
   // First load, before the session answer. Deliberately quiet — a flash of a login form for
   // someone who is already signed in is worse than a moment of nothing.
   if (!state && !error) {
@@ -117,10 +140,10 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
 
   if (state && state.kind !== 'in') {
     return (
-      <>
+      <DashboardAddress.Provider value={state.session.sso.dashboard}>
         <Topbar />
         <Auth state={state} onSignedIn={refresh} />
-      </>
+      </DashboardAddress.Provider>
     );
   }
 
@@ -142,13 +165,13 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   }
 
   return (
-    <>
+    <DashboardAddress.Provider value={session.sso.dashboard}>
       {expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
       <Topbar>
         <AccountMenu username={session.username} version={version} onSignedOut={refresh} />
       </Topbar>
       <Panel section={sectionOf(subRoute)} status={status} statusError={statusError} loadStatus={loadStatus} />
-    </>
+    </DashboardAddress.Provider>
   );
 }
 
@@ -333,6 +356,8 @@ function Clock(): JSX.Element {
   );
 }
 
+const ALERTS = <OsLink to="/settings/alerts">OpenMasjidOS → Settings → Alerts</OsLink>;
+
 /**
  * "Will I actually be told when something breaks?"
  *
@@ -346,7 +371,7 @@ function Clock(): JSX.Element {
  */
 function AlertCheck(): JSX.Element {
   const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<string>('');
+  const [result, setResult] = useState<ReactNode>('');
 
   const send = async () => {
     setSending(true);
@@ -356,9 +381,9 @@ function AlertCheck(): JSX.Element {
       !r.ok
         ? r.error
         : r.data.result === 'sent'
-          ? 'Sent. It should reach you wherever you route alerts in OpenMasjidOS.'
+          ? <>Sent. It should reach you wherever {ALERTS} sends it.</>
           : r.data.result === 'disabled_by_admin'
-            ? 'OpenMasjidOS has this alert switched off, so nothing was sent. You can turn it on there, under Settings → Alerts.'
+            ? <>This alert is switched off, so nothing was sent. You can turn it on in {ALERTS}.</>
             : 'We couldn’t reach OpenMasjidOS to send it.',
     );
     setSending(false);
@@ -366,7 +391,7 @@ function AlertCheck(): JSX.Element {
 
   return (
     <Card title="Test alert" sub="OpenMasjidOS tells you if this app loses your prayer times. Check that the message reaches you.">
-      {result && <p className="card-body">{result}</p>}
+      <div role="status">{result && <p className="card-body">{result}</p>}</div>
       <div className="card-actions">
         <button className="btn" onClick={send} disabled={sending}>
           {sending ? <span className="spinner" /> : 'Send a test alert'}

@@ -66,6 +66,20 @@ only what a masjid would actually notice. A released section is never rewritten.
   themselves once it is. An appeal on another Donations site can still be added by its link.
 - **Appeal pictures you uploaded in Donations now show,** and when an appeal cannot take donations the
   page says why in plain words.
+- **One tap back to OpenMasjidOS.** The account menu and the sign-in page link to your dashboard, and
+  instructions such as *Settings → Remote access* now open that page, at the masjid or away from it.
+  When something needs doing in Display or Donations, the message links there too.
+- **The admin page opens in your dashboard's colours straight away,** even from a bookmark, with no
+  flash of dark or light first.
+- **"Your prayer timetable needs attention" clears by itself** once you have fixed the problem in
+  Display. It could stay on the page for up to a quarter of an hour.
+- **A phone that has been offline for weeks no longer calls an old day "Today".** It shows the date
+  the times are for and asks to be connected.
+- **Reminders get a second try** when a phone's push service has a bad moment, tapping one opens this
+  app and not another OpenMasjid app, and a phone that cannot check its reminder settings says so
+  instead of showing them as off.
+- The admin panel says when the app has no room for more phones to sign up, and gives clearer advice
+  when it cannot read from Display or an appeal link is cut short.
 
 ## 0.3.0
 

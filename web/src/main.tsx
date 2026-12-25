@@ -4,7 +4,8 @@
 import { createRoot } from 'react-dom/client';
 import { App, dashboardLanding, routeOf } from './App';
 import { Boundary } from './Boundary';
-import { OPENED_FROM_DASHBOARD, prefsStore } from './prefs';
+import { OPENED_FROM_DASHBOARD, prefsStore, setThemeOverride } from './prefs';
+import { surfaceFor } from './periodTheme';
 import { withBase } from './base';
 import './styles/index.css';
 
@@ -18,6 +19,8 @@ if (landing) history.replaceState(null, '', withBase(landing) + location.hash);
 
 // Apply the persisted look and any OpenMasjidOS hand-off BEFORE the first render, so the
 // app never flashes the wrong theme at somebody in a dark prayer hall.
+// The musalli's pages take their surface from the time of day, not from the dashboard's theme.
+if (routeOf(location.pathname) !== '/admin') setThemeOverride(surfaceFor(null, prefsStore.get().sky).surface);
 prefsStore.hydrate();
 
 createRoot(document.getElementById('root')!).render(

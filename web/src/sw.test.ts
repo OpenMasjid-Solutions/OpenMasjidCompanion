@@ -50,7 +50,7 @@ function makeCaches(stores = new Map<string, Map<string, Response>>()) {
  *
  * `netFor` is the mock network: return a Response, or throw to be offline.
  */
-function boot(netFor: (url: string) => Promise<Response>, existing?: Map<string, Map<string, Response>>) {
+function boot(netFor: (url: string) => Promise<Response>, existing?: Map<string, Map<string, Response>>, clients: object = {}) {
   const source = TEMPLATE.split('__VERSION__').join('9.9.9').split('__BASE__').join(BASE);
   const listeners = new Map<string, (e: unknown) => void>();
   const { api: cacheApi, stores } = makeCaches(existing);
@@ -58,7 +58,7 @@ function boot(netFor: (url: string) => Promise<Response>, existing?: Map<string,
   const self = {
     addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
     location: { origin: 'https://masjid.example' },
-    clients: { claim: async () => undefined, matchAll: async () => [], openWindow: async () => undefined },
+    clients: { claim: async () => undefined, matchAll: async () => [], openWindow: async () => undefined, ...clients },
     registration: { showNotification: async () => undefined, pushManager: { subscribe: async () => ({}) } },
     skipWaiting: () => undefined,
   };
@@ -250,4 +250,24 @@ test('AN UPDATE KEEPS THE SAVED TIMETABLE, with the date it was saved on', async
   assert.equal(res.headers.get('x-omc-from-cache'), '1');
   assert.equal(res.headers.get('x-omc-cached-at'), '1700000000000');
   assert.deepEqual(((await res.json()) as { data: { days: string[] } }).data.days, ['saved']);
+});
+
+// ── tapping a notification ───────────────────────────────────────────────────
+
+test('TAPPING A REMINDER OPENS THIS APP, not another OpenMasjid app on the same address', async () => {
+  const tap = async (open: string[]) => {
+    const did: string[] = [];
+    const { listeners } = boot(async () => json({}), undefined, {
+      matchAll: async () => open.map((url) => ({ url, focus: async () => did.push(`focus ${url}`) })),
+      openWindow: async (url: string) => did.push(`open ${url}`),
+    });
+    let work: Promise<unknown> | undefined;
+    listeners.get('notificationclick')!({ notification: { close: () => undefined, data: {} }, waitUntil: (p: Promise<unknown>) => (work = p) });
+    await work;
+    return did;
+  };
+  const site = 'https://masjid.example';
+  assert.deepEqual(await tap([`${site}/donations/roof`, `${site}/companion-two/`, `${site}/`]), [`open ${BASE}/`]);
+  assert.deepEqual(await tap([`${site}/donations/roof`, `${site}${BASE}/give`]), [`focus ${site}${BASE}/give`]);
+  assert.deepEqual(await tap([`${site}${BASE}`]), [`focus ${site}${BASE}`]);
 });

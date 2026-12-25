@@ -20,6 +20,7 @@ import { api } from '../api';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
 import { Card, SettingRow, Toggle } from './Card';
+import { OsFix } from './osLink';
 
 export interface TimetableStatus {
   id: string;
@@ -45,7 +46,7 @@ interface ListResult {
   chosen?: string;
 }
 
-export function TimetablePicker({ status, onChanged }: { status: TimetableStatus; onChanged: () => void }): JSX.Element {
+export function TimetablePicker({ status, onChanged }: { status: TimetableStatus; onChanged: () => void | Promise<void> }): JSX.Element {
   const [list, setList] = useState<ListResult | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -56,26 +57,29 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
     else setError(r.error);
   }, []);
 
+  // Asked again when a problem comes or goes: the list has usually changed with it.
   useEffect(() => {
     void loadList();
-  }, [loadList]);
+  }, [loadList, status.problem?.code]);
 
   const choose = async (id: string) => {
     setBusy(id);
     setError('');
     const r = await api.post('/api/admin/timetable', { id });
     if (!r.ok) setError(r.error);
-    await loadList();
-    onChanged();
+    // Together: the list is a slow question to Display, and the page's heading must not wait for it.
+    await Promise.all([onChanged(), loadList()]);
     setBusy('');
   };
 
   const refresh = async () => {
     setBusy('refresh');
     setError('');
-    const r = await api.post('/api/admin/timetable/refresh');
-    if (!r.ok) setError(r.error);
-    onChanged();
+    if (status.id) {
+      const r = await api.post('/api/admin/timetable/refresh');
+      if (!r.ok) setError(r.error);
+    }
+    await Promise.all([onChanged(), loadList()]);
     setBusy('');
   };
 
@@ -96,7 +100,9 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
       {/* The server has already said what went wrong in plain words. Rendering its sentence
           beats re-deriving one from a code that would drift out of step with it. */}
       {status.problem && (
-        <Note tone="warn">{status.problem.message}</Note>
+        <Note tone="warn">
+          {status.problem.message} <OsFix code={status.problem.code} app="display" />
+        </Note>
       )}
 
       {/* Only when there is something to tap: with nothing to choose from, the notes below say so. */}
@@ -108,10 +114,18 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
 
       {!list && !error && <p className="card-body"><span className="spinner" /></p>}
 
-      {list && !list.ok && <Note tone="warn">{list.reason}</Note>}
+      {/* Once: with a timetable chosen, the note above usually says the same thing. */}
+      {list && !list.ok && list.reason !== status.problem?.message && (
+        <Note tone="warn">
+          {list.reason} <OsFix code={list.code} app="display" />
+        </Note>
+      )}
 
       {list?.ok && list.timetables.length === 0 && (
-        <Note>You have no timetables in OpenMasjid Display yet. Create one there and it will appear here.</Note>
+        <Note>
+          You have no timetables in OpenMasjid Display yet. Create one there, then check again here.{' '}
+          <OsFix code="empty" app="display" />
+        </Note>
       )}
 
       {list?.ok && list.timetables.length > 0 && (
@@ -153,11 +167,11 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
 
       {error && <p className="form-error">{error}</p>}
 
-      {status.id && (
+      {(status.id || error || (list && list.timetables.length === 0)) && (
         <div className="card-actions">
           <button className="btn" onClick={() => void refresh()} disabled={!!busy}>
             {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
-            Refresh now
+            {status.id ? 'Refresh now' : 'Check again'}
           </button>
         </div>
       )}

@@ -15,8 +15,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useDialog } from '../dialog';
-import { Github, LogOut, Sparkles, UserRound, X } from 'lucide-react';
+import { Github, LayoutDashboard, LogOut, Sparkles, UserRound, X } from 'lucide-react';
 import { api } from '../api';
+import { useOsUrl } from './osLink';
 
 const REPO = 'https://github.com/OpenMasjid-Solutions/OpenMasjidCompanion';
 
@@ -137,13 +138,19 @@ export function AccountMenu({ username, version, onSignedOut }: { username?: str
   const [open, setOpen] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const dashboard = useOsUrl('/');
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     return () => {
@@ -160,22 +167,28 @@ export function AccountMenu({ username, version, onSignedOut }: { username?: str
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button className="profile-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Account">
+      {/* A button that shows some links, not an ARIA menu: that role promises arrow keys. */}
+      <button ref={button} className="profile-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Account">
         <UserRound size={19} aria-hidden="true" />
       </button>
       {open && (
-        <div className="glass-raised menu" role="menu">
+        <div className="glass-raised menu">
           <div className="menu-head">
             <div className="menu-name">{username || 'Signed in'}</div>
             <div className="menu-sub tnum">Version {version}</div>
           </div>
-          <button className="menu-item" role="menuitem" onClick={() => { setOpen(false); setWhatsNew(true); }}>
+          {dashboard && (
+            <a className="menu-item" href={dashboard}>
+              <LayoutDashboard size={16} aria-hidden="true" /> OpenMasjidOS dashboard
+            </a>
+          )}
+          <button className="menu-item" onClick={() => { setOpen(false); setWhatsNew(true); }}>
             <Sparkles size={16} aria-hidden="true" /> What&rsquo;s new
           </button>
-          <a className="menu-item" role="menuitem" href={REPO} target="_blank" rel="noopener noreferrer">
+          <a className="menu-item" href={REPO} target="_blank" rel="noopener noreferrer">
             <Github size={16} aria-hidden="true" /> Source code
           </a>
-          <button className="menu-item menu-item--danger" role="menuitem" onClick={signOut}>
+          <button className="menu-item menu-item--danger" onClick={signOut}>
             <LogOut size={16} aria-hidden="true" /> Sign out
           </button>
         </div>

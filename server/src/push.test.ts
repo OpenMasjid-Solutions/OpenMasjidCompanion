@@ -444,6 +444,36 @@ test('a transient failure keeps the subscription', async () => {
   }
 });
 
+test('A PHONE THAT ANSWERED LAST TIME GETS ONE MORE TRY, and only one', async () => {
+  let up = true;
+  let tries = 0;
+  const s = scenario({
+    outcome: () => {
+      tries += 1;
+      return up ? 'sent' : 'failed';
+    },
+  });
+  try {
+    const due = Date.parse('2026-08-24T23:35:00Z');
+    s.subs.put(sub('https://push.example/a', { prayers: ['maghrib'] }), due - 60_000);
+    const [row] = s.subs.all();
+    s.subs.markOutcome(row.id, due - 60_000, true); // it has answered before
+    up = false;
+    await s.scheduler.tick(due);
+    up = true;
+    assert.equal((await s.scheduler.tick(due + 30_000)).sent, 1, 'the push service was back half a minute later');
+
+    up = false;
+    const [again] = s.subs.all();
+    s.store.db.prepare('UPDATE push_subs SET sent_through = ? WHERE id = ?').run(due - 60_000, again.id);
+    tries = 0;
+    for (const at of [40_000, 70_000, 100_000]) await s.scheduler.tick(due + at);
+    assert.equal(tries, 2, 'one try and one more, not one every tick');
+  } finally {
+    s.cleanup();
+  }
+});
+
 test('with no subscribers, a tick says so rather than pretending to work', async () => {
   const s = scenario();
   try {

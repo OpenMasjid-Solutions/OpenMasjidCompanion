@@ -83,6 +83,7 @@ export function ReminderSettings({ secure, jumuah }: { secure: boolean; jumuah: 
         <p className="set-lead">
           <Loader2 size={16} className="spin" aria-hidden="true" />
         </p>
+        {error && <p className="set-lead">{error}</p>}
       </section>
     );
   }

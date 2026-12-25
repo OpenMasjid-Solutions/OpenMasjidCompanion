@@ -128,7 +128,7 @@ test('standalone: the panel asks for a password to be set, and setting one signs
     const before = (await s.app.inject({ method: 'GET', url: '/api/session' })).json<{ data: Record<string, unknown> }>().data;
     assert.equal(before.authed, false);
     assert.equal(before.needsSetup, true, 'no platform and no password → choose one');
-    assert.deepEqual(before.sso, { enabled: false, reachable: true });
+    assert.deepEqual(before.sso, { enabled: false, reachable: true, dashboard: '' });
 
     const set = await s.app.inject({ method: 'POST', url: '/api/setup', payload: { password: 'a good long one' } });
     assert.equal(set.statusCode, 200);
@@ -201,7 +201,7 @@ test('SSO: pressing Open in the dashboard signs the admin straight in', async ()
     const data = res.json<{ data: Record<string, unknown> }>().data;
     assert.equal(data.authed, true, 'the platform said yes');
     assert.equal(data.username, 'Hasan');
-    assert.deepEqual(data.sso, { enabled: true, reachable: true });
+    assert.deepEqual(data.sso, { enabled: true, reachable: true, dashboard: platform.url }, 'on the network, its own address');
 
     const cookie = res.cookies.find((c) => c.name === COOKIE);
     assert.ok(cookie, 'a local session is minted from the platform answer');
@@ -225,7 +225,7 @@ test('SSO: a visitor with no platform cookie is simply not signed in — and the
   try {
     const data = (await s.app.inject({ method: 'GET', url: '/api/session' })).json<{ data: Record<string, unknown> }>().data;
     assert.equal(data.authed, false);
-    assert.deepEqual(data.sso, { enabled: true, reachable: true }, 'reachable, just not signed in — "press Open in your dashboard"');
+    assert.deepEqual(data.sso, { enabled: true, reachable: true, dashboard: platform.url }, 'reachable, just not signed in — "press Open in your dashboard"');
   } finally {
     await s.cleanup();
     await platform.close();
@@ -256,7 +256,7 @@ test('THE RECOVERY: when the platform is UNREACHABLE, setup is allowed again', a
   const s = await scenario({ OPENMASJID_BASE_URL: 'http://127.0.0.1:1', OPENMASJID_APP_SECRET: 'app-secret-123' });
   try {
     const session = (await s.app.inject({ method: 'GET', url: '/api/session' })).json<{ data: { sso: Record<string, unknown> } }>().data;
-    assert.deepEqual(session.sso, { enabled: true, reachable: false }, 'the panel must offer the local password, not a dead loop');
+    assert.deepEqual(session.sso, { enabled: true, reachable: false, dashboard: '' }, 'the panel must offer the local password, not a dead loop');
 
     const res = await s.app.inject({ method: 'POST', url: '/api/setup', payload: { password: 'recovery password' } });
     assert.equal(res.statusCode, 200, 'recovery must work exactly when the front door does not');
@@ -361,6 +361,14 @@ test('SSO auth works identically behind the tunnel prefix', async () => {
     // Scoped to the prefix: through the tunnel every app shares this hostname, and Path=/ would
     // send our admin cookie to all of them. The LAN is a different host, so it never shared it.
     assert.equal(cookie!.path, '/companion');
+
+    // The dashboard is the root of this same hostname out there, and its address on the masjid's
+    // own network is never handed to a request from outside, however the path was spelled.
+    const dashboard = async (url: string, headers: Record<string, string>) =>
+      (await s.app.inject({ method: 'GET', url, headers })).json<{ data: { sso: { dashboard: string } } }>().data.sso.dashboard;
+    assert.equal(await dashboard('/companion/api/session', { 'cf-ray': 'x', 'x-forwarded-proto': 'https' }), '/');
+    assert.equal(await dashboard('/api/session', { 'cf-ray': 'x' }), '');
+    assert.equal(await dashboard('/companion/api/session', {}), platform.url, 'the prefix alone is not the tunnel');
   } finally {
     await s.cleanup();
     await platform.close();

@@ -12,6 +12,7 @@ import { useState, type FormEvent } from 'react';
 import { KeyRound, LayoutDashboard, PlugZap, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { useOsUrl } from './osLink';
 import type { AuthState } from './session';
 
 function Card({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
@@ -79,6 +80,7 @@ function PasswordForm({ mode, onDone }: { mode: 'login' | 'setup'; onDone: () =>
 
 export function Auth({ state, onSignedIn }: { state: AuthState; onSignedIn: () => void }): JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
+  const dashboard = useOsUrl('/');
 
   switch (state.kind) {
     /** Under OpenMasjidOS, the platform is up, the visitor just is not signed in there. The
@@ -91,6 +93,11 @@ export function Auth({ state, onSignedIn }: { state: AuthState; onSignedIn: () =
             Sign in to <b>OpenMasjidOS</b> and press <b>Open</b> on the Companion app. It will sign you in here
             automatically.
           </p>
+          {dashboard && (
+            <a className="btn btn--primary btn--block" href={dashboard}>
+              <LayoutDashboard size={16} aria-hidden="true" /> OpenMasjidOS dashboard
+            </a>
+          )}
           {state.session.hasPassword &&
             state.session.passwordAllowed &&
             (showPassword ? (

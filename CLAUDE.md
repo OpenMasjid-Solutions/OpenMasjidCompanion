@@ -481,6 +481,15 @@ server relay** (our page is HTTPS behind the tunnel; the platform endpoint is pl
 LAN — a direct browser fetch is mixed content). Relay `/api/public/logo` the same way; the
 masjid logo seeds the default app icon (§10) and brands the poster.
 
+The **admin page alone** also arrives with the look written into it (`window.__OMOS_LOOK__`:
+theme, wallpaper id, accent), so a direct visit never flashes. It is worn for that page and not
+saved; a musalli's page never carries it. The script in `index.html` repeats the rules in
+`prefs.ts`, and `firstPaint.test.ts` holds the two together.
+
+**Links back to OpenMasjidOS** go through `web/src/admin/osLink.tsx`: `/` through the tunnel, the
+platform's own address on the LAN, plain words when there is neither. The LAN address is sent only in
+`/api/session`, and never to a request from outside.
+
 ### 6.3 Public URL + base path (`domain: true`)
 
 `GET /api/fabric/site` → `{ enabled, domain, publicUrl, basePath }` is the live source of truth;

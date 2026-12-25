@@ -525,8 +525,9 @@ const PLATFORM_FAILURES: Record<string, BrokerFailure> = {
     code: 'not_granted',
     retryable: false,
     admin:
-      'OpenMasjidOS has not granted Companion access to OpenMasjid Display’s prayer times. ' +
-      'Reinstalling Companion usually fixes this, since the permission is granted at install.',
+      // The platform says this when Display is absent as well as when the permission is missing.
+      'Companion can’t read prayer times from OpenMasjid Display. Check that Display is installed and up to date. ' +
+      'If it is, reinstalling Companion usually fixes this.',
   },
   target_not_installed: {
     code: 'target_not_installed',
