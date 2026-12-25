@@ -16,7 +16,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACCENTS, ACCENT_PROPS, accentVars } from './prefs';
+import { ACCENTS, ACCENT_PROPS, accentVars, storedTheme } from './prefs';
 
 // ── WCAG 2.1 relative luminance and contrast, straight from the spec ─────────
 
@@ -33,6 +33,13 @@ export function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+test('DARK UNLESS OPENMASJIDOS SAYS OTHERWISE, like the rest of the family', () => {
+  assert.equal(storedTheme({}), 'dark');
+  assert.equal(storedTheme({ theme: 'system' }), 'dark'); // the old default, saved along with some other setting
+  assert.equal(storedTheme({ theme: 'system', followOmos: true }), 'system');
+  assert.equal(storedTheme({ theme: 'light', followOmos: true }), 'light');
+});
 
 test('the harness agrees with the WCAG worked examples', () => {
   // Measuring with a broken ruler is worse than not measuring: it reports pass.

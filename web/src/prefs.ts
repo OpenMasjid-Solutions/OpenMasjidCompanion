@@ -29,7 +29,7 @@ export interface Prefs {
   /**
    * The MUSALLI page's own light/dark choice, which is a different question from `theme`.
    *
-   * `theme` is the family's setting: it follows the browser, and the admin panel obeys it. The
+   * `theme` is the family's setting: dark unless OpenMasjidOS says otherwise, and the admin panel obeys it. The
    * musalli page does not — it themes itself by the time of day (docs/DESIGN_LANGUAGE.md), so
    * "follow my phone" is not one of the answers on offer there. This is the reader's say over
    * that: keep the day, or hold one polarity. Never sent anywhere, never inherited from the
@@ -83,7 +83,7 @@ export interface Prefs {
 export const OPENED_FROM_DASHBOARD = typeof location !== 'undefined' && /(?:^|[#&])omos=/.test(location.hash);
 
 const KEY = 'omc-prefs';
-const DEFAULTS: Prefs = { theme: 'system', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
+const DEFAULTS: Prefs = { theme: 'dark', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
 
 /** Accent palette — mirrors OpenMasjidOS so the app matches the dashboard's accent.
  *  cyan is the tokens' built-in primary, so selecting it just clears the overrides. */
@@ -272,6 +272,13 @@ function readOmosFragment(): OmosAppearance | null {
   }
 }
 
+/** Nothing in this app sets "system", so one that did not come from the dashboard is an old default.
+ *  index.html repeats this rule for the first paint. */
+export function storedTheme(p: { theme?: unknown; followOmos?: unknown }): Prefs['theme'] {
+  if (p.theme === 'light' || (p.theme === 'system' && p.followOmos === true)) return p.theme;
+  return 'dark';
+}
+
 function load(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
@@ -280,6 +287,7 @@ function load(): Prefs {
     return {
       ...DEFAULTS,
       ...stored,
+      theme: storedTheme(stored),
       sky: normSky(stored.sky),
       haptics: stored.haptics !== false,
       // A method a later build dropped falls back to the masjid's rather than breaking the tab.

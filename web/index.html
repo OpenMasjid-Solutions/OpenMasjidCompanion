@@ -41,9 +41,10 @@
       // never flashes a white screen. The full prefs module hydrates immediately after.
       try {
         var p = JSON.parse(localStorage.getItem('omc-prefs') || '{}');
-        var t = p.theme === 'light' || p.theme === 'dark'
-          ? p.theme
-          : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+        // Dark unless OpenMasjidOS handed over something else (storedTheme in prefs.ts).
+        var t = p.theme === 'light' ||
+          (p.theme === 'system' && p.followOmos === true && window.matchMedia('(prefers-color-scheme: light)').matches)
+          ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', t);
         if (p.wallpaper) document.documentElement.setAttribute('data-wallpaper', p.wallpaper);
       } catch (e) {}

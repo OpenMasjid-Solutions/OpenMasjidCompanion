@@ -49,6 +49,9 @@ only what a masjid would actually notice. A released section is never rewritten.
 - **Choosing your timetable is easier to spot.** Each timetable now has a *Choose* button, and the
   one in use says *Selected*. The social and group links in *Contact details* are folded away until
   you use them, and the page says when everything is set up.
+- **The admin panel is dark by default,** like the rest of OpenMasjidOS, and still follows your
+  dashboard's look when you open it from there. On a phone the app's full name fits at the top, and
+  the list of sections fades at its edge to show there is more to swipe to.
 - **The admin panel is clearer.** When your sign-in times out it says so and gives you a
   button to sign in again. A timetable that has not been chosen is marked *Needed*, a failed setup
   check offers *Try again*, and "Who's using it" now says daily visits, which is what it counts.
