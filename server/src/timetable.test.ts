@@ -288,10 +288,14 @@ interface Fake {
    *  /api/fabric/alert, not through the app-to-app broker. */
   alerts: Record<string, unknown>[];
   reply: { status: number; body: unknown };
+  /** While set, a `get` is received but not answered until it resolves. */
+  gate: Promise<void> | null;
+  /** What the platform says to an alert. */
+  alertStatus: number;
 }
 
 async function startBroker(): Promise<Fake> {
-  const state = { reply: { status: 200, body: feed() as unknown } };
+  const state = { reply: { status: 200, body: feed() as unknown }, gate: null as Promise<void> | null, alertStatus: 200 };
   const calls: Fake['calls'] = [];
   const alerts: Fake['alerts'] = [];
   const server = http.createServer((req, res) => {
@@ -300,7 +304,7 @@ async function startBroker(): Promise<Fake> {
       req.on('data', (c) => (body += c));
       return req.on('end', () => {
         alerts.push(JSON.parse(body || '{}'));
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(state.alertStatus, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ delivered: true }));
       });
     }
@@ -311,9 +315,10 @@ async function startBroker(): Promise<Fake> {
     }
     let raw = '';
     req.on('data', (c) => (raw += c));
-    req.on('end', () => {
+    req.on('end', async () => {
       calls.push({ method: m[1], body: JSON.parse(raw || '{}') });
       const r = m[1] === 'list' ? { status: 200, body: { v: 1, timetables: [{ id: 'tt_main', name: 'Main hall' }] } } : state.reply;
+      if (m[1] === 'get' && state.gate) await state.gate;
       res.writeHead(r.status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(r.body));
     });
@@ -330,6 +335,18 @@ async function startBroker(): Promise<Fake> {
     },
     set reply(v) {
       state.reply = v;
+    },
+    get gate() {
+      return state.gate;
+    },
+    set gate(v) {
+      state.gate = v;
+    },
+    get alertStatus() {
+      return state.alertStatus;
+    },
+    set alertStatus(v) {
+      state.alertStatus = v;
     },
   };
 }
@@ -439,6 +456,45 @@ test('switching timetable drops the previous one’s times immediately', async (
     fake.reply = { status: 503, body: { error: 'not_ready' } }; // the new one cannot load yet
     svc.setChosen('tt_womens');
     assert.equal(svc.peek(T0).feed, null, 'nothing from the old timetable survives the switch');
+  });
+});
+
+test('A FETCH ALREADY RUNNING CANNOT BRING THE OLD TIMETABLE BACK', async () => {
+  await withService(async (svc, fake, store) => {
+    let open = () => {};
+    fake.gate = new Promise<void>((r) => (open = r));
+    svc.setChosen('tt_main');
+    const slow = svc.get(T0); // on its way, and in no hurry
+    while (fake.calls.length === 0) await new Promise((r) => setTimeout(r, 5));
+
+    fake.gate = null;
+    fake.reply = { status: 200, body: { ...feed(), id: 'tt_womens', masjidName: 'The other hall' } };
+    svc.setChosen('tt_womens');
+    await svc.get(T0 + 1_000);
+    open();
+    await slow;
+
+    assert.equal(svc.peek(T0 + 2_000).feed?.id, 'tt_womens', 'on screen');
+    assert.equal(store.getJson<{ id: string } | null>('timetable.feed', null)?.id, 'tt_womens', 'and after a restart');
+    assert.equal(svc.peek(T0 + 2_000).failure, null, 'nor is the old one’s fate blamed on the new');
+  });
+});
+
+test('an outage alert OpenMasjidOS did not take is sent on a later poll, once', async () => {
+  const hour = 60 * 60_000;
+  await withService(async (svc, fake) => {
+    svc.setChosen('tt_main');
+    await svc.get(T0);
+    fake.reply = { status: 503, body: { error: 'not_ready' } };
+    await svc.get(T0 + hour);
+    fake.alertStatus = 503; // the platform is restarting just as the threshold passes
+    await svc.get(T0 + 8 * hour);
+    assert.equal(fake.alerts.length, 1, 'tried');
+    fake.alertStatus = 200;
+    await svc.get(T0 + 9 * hour);
+    assert.equal(fake.alerts.length, 2, 'tried again, and taken');
+    await svc.get(T0 + 10 * hour);
+    assert.equal(fake.alerts.length, 2, 'and then left alone');
   });
 });
 

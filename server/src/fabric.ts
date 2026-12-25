@@ -12,8 +12,9 @@
  *
  *  - **`redirect: 'error'`.** We present a credential; following a redirect would hand it to
  *    whatever host the redirect named.
- *  - **An `AbortController` timeout on every call.** The platform is on the same LAN and is
- *    usually instant, but "usually" is not a property you can build a prayer-times page on.
+ *  - **A timeout on every call, covering the BODY as well as the headers, and a size cap on
+ *    everything read** (body.ts). The platform is on the same LAN and is usually instant, but
+ *    "usually" is not a property you can build a prayer-times page on.
  *  - **It never throws.** An unreachable platform means "no Fabric this request" — never a
  *    crash, and never a lock-out. This is the single most important sentence in the file.
  *  - **Nothing here is persisted.** See config.ts: the base URL, the secret and the public URL
@@ -25,6 +26,8 @@
  * copy points at the old one, and the admin is locked out of the app with nothing in any log
  * explaining why. `docs/RESTORE_SSO_FIX.md` in the sibling repos is the write-up.
  */
+import { BlockList, isIP } from 'node:net';
+import { readBody, readJson } from './body';
 import { config, ssoConfigured } from './config';
 import { normBasePath } from './basePath';
 import { makeLog } from './logger';
@@ -32,6 +35,29 @@ import { makeLog } from './logger';
 const log = makeLog('fabric');
 
 export { ssoConfigured };
+
+/** Every small JSON answer the platform gives us. */
+const JSON_MAX_BYTES = 64 * 1024;
+/** The appearance may carry a wallpaper as a data: URI. */
+const APPEARANCE_MAX_BYTES = 4 * 1024 * 1024;
+/** The platform caps a brokered reply at 256 KB; twice that is "something is wrong", not a limit
+ *  a real timetable could meet. */
+const BROKER_MAX_BYTES = 512 * 1024;
+
+/** Every address range that is not the public internet. `BlockList` also matches the IPv4 ones
+ *  when they arrive written as IPv6 (`::ffff:192.168.1.1`), which a prefix test does not. */
+const PRIVATE_RANGES = new BlockList();
+PRIVATE_RANGES.addSubnet('0.0.0.0', 8); // "this host"
+PRIVATE_RANGES.addSubnet('10.0.0.0', 8);
+PRIVATE_RANGES.addSubnet('100.64.0.0', 10); // carrier-grade NAT, and Tailscale
+PRIVATE_RANGES.addSubnet('127.0.0.0', 8);
+PRIVATE_RANGES.addSubnet('169.254.0.0', 16); // link-local, including cloud metadata
+PRIVATE_RANGES.addSubnet('172.16.0.0', 12);
+PRIVATE_RANGES.addSubnet('192.168.0.0', 16);
+PRIVATE_RANGES.addAddress('::', 'ipv6');
+PRIVATE_RANGES.addAddress('::1', 'ipv6');
+PRIVATE_RANGES.addSubnet('fc00::', 7, 'ipv6'); // unique local
+PRIVATE_RANGES.addSubnet('fe80::', 10, 'ipv6'); // link-local
 
 /**
  * Is `host` a loopback / private / LAN address, where sending our app secret over plain HTTP
@@ -44,26 +70,20 @@ export { ssoConfigured };
  * warnings; too loose and a genuinely public plain-HTTP deployment says nothing at all.
  */
 export function isPrivateHost(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[/, '').replace(/\]$/, ''); // strip IPv6 brackets
-  if (h === 'localhost' || h === '::1' || h === '0.0.0.0') return true;
+  // Strip IPv6 brackets, and the trailing dot of a fully-qualified name.
+  const h = host.toLowerCase().replace(/^\[/, '').replace(/\]$/, '').replace(/\.$/, '');
+  // An address is judged by its range and a name by its name, never one by the other's rule: a
+  // prefix test for IPv6 "fd…" also catches fdmasjid.org, which is as public as any other.
+  const ip = isIP(h);
+  if (ip) return PRIVATE_RANGES.check(h, ip === 6 ? 'ipv6' : 'ipv4');
+  if (h === 'localhost' || h.endsWith('.localhost')) return true;
   // Names that cannot be public by construction. `.internal` is ICANN-reserved for private
   // use, and is what Docker hands containers ("host.docker.internal") — the single most
   // common way this app reaches a platform that is not on its own loopback.
   if (h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.internal') || h.endsWith('.home.arpa')) return true;
   // A single-label name has no public DNS meaning at all: it is a container name on a Docker
   // network, or a hostname from the LAN's own resolver. Either way it never left the building.
-  if (!h.includes('.') && !h.includes(':')) return true;
-  if (h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd')) return true; // IPv6 link-local + ULA
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-  if (m) {
-    const [a, b] = [Number(m[1]), Number(m[2])];
-    if (a === 127) return true; // 127.0.0.0/8
-    if (a === 10) return true; // 10.0.0.0/8
-    if (a === 192 && b === 168) return true; // 192.168.0.0/16
-    if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
-    if (a === 169 && b === 254) return true; // 169.254.0.0/16
-  }
-  return false;
+  return !h.includes('.');
 }
 
 // Warn at most once per process — a cleartext secret on a public host is a configuration
@@ -157,22 +177,21 @@ export async function probePlatform(cookieHeader: string | undefined): Promise<P
 
   warnIfCleartextSecret();
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 4000);
+    const signal = AbortSignal.timeout(4000);
     const res = await fetch(`${config.omosBaseUrl}/api/auth/session`, {
       headers: {
         cookie: `omos_session=${token}`,
         // A CREDENTIAL. Never logged, never persisted, never sent anywhere but here.
         'x-openmasjid-app-secret': config.omosAppSecret,
       },
-      signal: ctrl.signal,
+      signal,
       redirect: 'error',
     });
-    clearTimeout(t);
     // ANY HTTP response — even a 401 or a 500 — means the platform is reachable. That
     // distinction is the point of this function.
     if (res.ok) {
-      const j = (await res.json().catch(() => ({}))) as { authenticated?: boolean; username?: unknown };
+      // A reply that stalls is still a platform that answered, so it must not read as unreachable.
+      const j = ((await readJson(res, JSON_MAX_BYTES, signal).catch(() => null)) ?? {}) as { authenticated?: boolean; username?: unknown };
       if (j.authenticated === true) {
         // An untrusted display string. Capped and trimmed; never used for a decision.
         const username = (typeof j.username === 'string' ? j.username : '').trim().slice(0, 64) || 'OpenMasjidOS';
@@ -201,10 +220,8 @@ export async function probePlatform(cookieHeader: string | undefined): Promise<P
 export async function platformReachable(): Promise<boolean> {
   if (!config.omosBaseUrl) return false;
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 3000);
-    await fetch(`${config.omosBaseUrl}/api/public/appearance`, { signal: ctrl.signal, redirect: 'error' });
-    clearTimeout(t);
+    const signal = AbortSignal.timeout(3000);
+    await fetch(`${config.omosBaseUrl}/api/public/appearance`, { signal, redirect: 'error' });
     return true;
   } catch {
     return false;
@@ -260,19 +277,17 @@ export async function fetchSite(): Promise<FabricSite | null> {
   if (!ssoConfigured()) return null;
   warnIfCleartextSecret();
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 5000);
+    const signal = AbortSignal.timeout(5000);
     const res = await fetch(`${config.omosBaseUrl}/api/fabric/site`, {
       headers: { 'x-openmasjid-app-secret': config.omosAppSecret },
-      signal: ctrl.signal,
+      signal,
       redirect: 'error',
     });
-    clearTimeout(t);
     if (!res.ok) {
       log.debug(`site lookup refused: HTTP ${res.status}`);
       return null;
     }
-    const j = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    const j = (await readJson(res, JSON_MAX_BYTES, signal)) as Record<string, unknown> | null;
     if (!j || typeof j !== 'object') return null;
     return normaliseSite(j);
   } catch (err) {
@@ -345,12 +360,10 @@ export function pickAppearance(raw: unknown): Appearance {
 export async function fetchAppearance(): Promise<Appearance | null> {
   if (!config.omosBaseUrl) return null;
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 4000);
-    const res = await fetch(`${config.omosBaseUrl}/api/public/appearance`, { signal: ctrl.signal, redirect: 'error' });
-    clearTimeout(t);
+    const signal = AbortSignal.timeout(4000);
+    const res = await fetch(`${config.omosBaseUrl}/api/public/appearance`, { signal, redirect: 'error' });
     if (!res.ok) return null;
-    return pickAppearance(await res.json().catch(() => null));
+    return pickAppearance(await readJson(res, APPEARANCE_MAX_BYTES, signal));
   } catch {
     return null;
   }
@@ -392,10 +405,8 @@ export type LogoResult = LogoImage | 'none' | 'unavailable';
 export async function fetchLogo(): Promise<LogoResult> {
   if (!config.omosBaseUrl) return 'none';
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(`${config.omosBaseUrl}/api/public/logo`, { signal: ctrl.signal, redirect: 'error' });
-    clearTimeout(t);
+    const signal = AbortSignal.timeout(6000);
+    const res = await fetch(`${config.omosBaseUrl}/api/public/logo`, { signal, redirect: 'error' });
     // 404 = this masjid has not set a logo. Entirely normal, and a settled answer. Any other
     // refusal is the platform having a problem, which is not settled and should be retried.
     if (!res.ok) return res.status === 404 ? 'none' : 'unavailable';
@@ -405,13 +416,8 @@ export async function fetchLogo(): Promise<LogoResult> {
       log.debug(`platform logo ignored: type ${mime || 'none'}`);
       return 'none'; // asking again will get the same file
     }
-    // Refuse on the declared length first, so an absurd Content-Length costs us nothing. The
-    // check is then repeated on the real bytes, because a header is a claim.
-    const declared = Number.parseInt(res.headers.get('content-length') ?? '', 10);
-    if (Number.isFinite(declared) && declared > LOGO_MAX_BYTES) return 'none';
-
-    const body = Buffer.from(await res.arrayBuffer());
-    if (body.byteLength === 0 || body.byteLength > LOGO_MAX_BYTES) return 'none';
+    const body = await readBody(res, LOGO_MAX_BYTES, signal);
+    if (!body || body.byteLength === 0) return 'none';
     return { mime, body };
   } catch {
     return 'unavailable'; // timeout, refused connection, core restarting
@@ -454,8 +460,7 @@ export async function raiseAlert(id: AlertId, message?: string): Promise<AlertRe
   }
   warnIfCleartextSecret();
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 6000);
+    const signal = AbortSignal.timeout(6000);
     const res = await fetch(`${config.omosBaseUrl}/api/fabric/alert`, {
       method: 'POST',
       headers: {
@@ -463,15 +468,16 @@ export async function raiseAlert(id: AlertId, message?: string): Promise<AlertRe
         'x-openmasjid-app-secret': config.omosAppSecret,
       },
       body: JSON.stringify(message ? { id, message: message.slice(0, 500) } : { id }),
-      signal: ctrl.signal,
+      signal,
       redirect: 'error',
     });
-    clearTimeout(t);
     if (!res.ok) {
       log.debug(`alert "${id}" refused: HTTP ${res.status}`);
       return 'unavailable';
     }
-    const j = (await res.json().catch(() => ({}))) as { delivered?: unknown; reason?: unknown };
+    // Accepted by status. A body we could not read must not turn that into a failure, or the
+    // caller tries again and the admin is told twice.
+    const j = ((await readJson(res, JSON_MAX_BYTES, signal).catch(() => null)) ?? {}) as { delivered?: unknown; reason?: unknown };
     if (j.reason === 'disabled_by_admin' || j.delivered === false) return 'disabled_by_admin';
     return 'sent';
   } catch (err) {
@@ -609,10 +615,9 @@ export async function brokerCall<T>(
   if (!ssoConfigured()) return { ok: false, failure: NOT_EMBEDDED };
   warnIfCleartextSecret();
   try {
-    const ctrl = new AbortController();
     // The platform's own ceiling is 10s; sit just outside it so a platform-side timeout is
     // reported as the platform's (with its own code) rather than masked by ours.
-    const t = setTimeout(() => ctrl.abort(), 12_000);
+    const signal = AbortSignal.timeout(12_000);
     const res = await fetch(`${config.omosBaseUrl}/api/fabric/app/${target}/${capability}/${method}`, {
       method: 'POST',
       headers: {
@@ -620,12 +625,11 @@ export async function brokerCall<T>(
         'x-openmasjid-app-secret': config.omosAppSecret,
       },
       body: JSON.stringify(body),
-      signal: ctrl.signal,
+      signal,
       redirect: 'error',
     });
-    clearTimeout(t);
 
-    const raw = await res.json().catch(() => null);
+    const raw = await readJson(res, BROKER_MAX_BYTES, signal);
     if (!res.ok) {
       const failure = brokerFailure(res.status, raw);
       log.debug(`broker ${target}/${capability}/${method}: ${failure.code}`);

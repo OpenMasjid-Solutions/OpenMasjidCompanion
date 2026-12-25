@@ -18,9 +18,34 @@
  * This is the same two-pass algorithm as `web/src/prayerTimes.ts`, deliberately duplicated
  * rather than shared. The two halves of this app are separate builds with separate tsconfigs,
  * and a shared module would mean a build-time dependency between them for eleven lines of
- * arithmetic. **They are tested against the same real DST transitions** (`zoned.test.ts` and
+ * arithmetic. **They are tested against the same real DST transitions** (`push.test.ts` and
  * `prayerTimes.test.ts`), which is what actually keeps them honest.
  */
+
+/**
+ * One formatter per zone, kept.
+ *
+ * Building an `Intl.DateTimeFormat` costs far more than using one, and the push scheduler asks
+ * this question for every prayer it considers. A masjid has one timezone, so this holds one entry.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function wallClock(timeZone: string): Intl.DateTimeFormat {
+  let f = formatters.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hour12: false,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    formatters.set(timeZone, f);
+  }
+  return f;
+}
 
 /**
  * How far `timeZone` is from UTC at a given instant, in ms (east positive).
@@ -30,16 +55,7 @@
  * — New York is −5 in January and −4 in July, and plenty of zones are not whole hours.
  */
 export function tzOffsetMs(at: number, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(at);
+  const parts = wallClock(timeZone).formatToParts(at);
   const n = (type: string) => Number(parts.find((p) => p.type === type)?.value);
   // `hour` can come back as 24 for midnight under hour12:false in some implementations.
   const asIfUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour') % 24, n('minute'), n('second'));

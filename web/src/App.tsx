@@ -142,6 +142,25 @@ export function startRoute(route: Route, secure: boolean, startTab: 'near' | 'ma
   return route === '/' && secure && startTab === 'masjid' ? '/masjid' : null;
 }
 
+/**
+ * What the ROOT draws: Near me, the masjid's own times, or a wait.
+ *
+ * It normally waits for the bootstrap, because only that knows whether this is the tunnel. It must
+ * not wait for EVER: opened with no signal the bootstrap may never come, and the masjid's times are
+ * very likely saved on the phone already. So a bootstrap that failed, or is taking too long, means
+ * the masjid's times, which are right on every install.
+ */
+export function rootView(infoIn: boolean, gaveUp: boolean, secure: boolean, atMasjid: boolean): 'wait' | 'near' | 'masjid' {
+  if (!infoIn) return gaveUp ? 'masjid' : 'wait';
+  return secure && !atMasjid ? 'near' : 'masjid';
+}
+
+/** How long the root waits for the bootstrap before drawing the masjid's times without it. */
+const BOOTSTRAP_WAIT_MS = 5_000;
+
+/** The browser tab. The admin panel is this app's own; everything else belongs to the masjid. */
+export const titleFor = (route: Route): string => (route === '/admin' ? 'OpenMasjid Companion' : 'Prayer times');
+
 /** "Close to the masjid" — Hasan, 2026-12-11: one mile. */
 export const AT_MASJID_KM = 1.609344;
 
@@ -181,11 +200,41 @@ export function App(): JSX.Element {
   // iPhone.
   useEffect(startButtonHaptics, []);
 
+  /** The bootstrap failed or is slow, so the root has stopped waiting for it. See `rootView`. */
+  const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => {
-    void api.get<AppInfo>('/api/app').then((r) => {
-      if (r.ok) setInfo(r.data);
-    });
+    let alive = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const slow = setTimeout(() => setGaveUp(true), BOOTSTRAP_WAIT_MS);
+    const pull = () => {
+      clearTimeout(retry);
+      void api.get<AppInfo>('/api/app').then((r) => {
+        if (!alive) return;
+        clearTimeout(slow);
+        if (r.ok) {
+          window.removeEventListener('online', pull);
+          setInfo(r.data);
+          return;
+        }
+        // Drawn without it for now, and asked for again: Near me, Qibla and reminders need it.
+        setGaveUp(true);
+        clearTimeout(retry);
+        retry = setTimeout(pull, 15_000);
+      });
+    };
+    pull();
+    window.addEventListener('online', pull);
+    return () => {
+      alive = false;
+      clearTimeout(slow);
+      clearTimeout(retry);
+      window.removeEventListener('online', pull);
+    };
   }, []);
+
+  useEffect(() => {
+    document.title = titleFor(route);
+  }, [route]);
 
   // Open on the reader's chosen tab — once, at launch. Waits for the bootstrap because only it
   // knows whether this is the tunnel; until then the root shows a spinner, so nothing jumps.
@@ -194,9 +243,11 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (!info || started.current) return;
     started.current = true;
-    const to = startRoute(routeOf(location.pathname), !!info.remote.secure, startTab);
+    // Already reading the masjid's times because the bootstrap was late: stay on them, rather than
+    // swapping the page for Near me under somebody's thumb.
+    const to = startRoute(routeOf(location.pathname), !!info.remote.secure, gaveUp ? 'masjid' : startTab);
     if (to) navigate(to, true);
-  }, [info, startTab]);
+  }, [info, gaveUp, startTab]);
 
   useAppearanceSync();
   /** The reader's own say over the sky — "follow the day", or hold one polarity. See Settings. */
@@ -243,6 +294,7 @@ export function App(): JSX.Element {
   useEffect(() => {
     if (atMasjid && routeOf(location.pathname) === '/') navigate('/masjid', true);
   }, [atMasjid]);
+  const root = rootView(!!info, gaveUp, secure, atMasjid);
   const tabs = useMemo(() => tabsFor(appeals && appeals.length, secure, atMasjid), [appeals, secure, atMasjid]);
 
   /**
@@ -396,13 +448,13 @@ export function App(): JSX.Element {
 
         {/* The root waits for the bootstrap: whether it is Near me or the masjid's times depends
             on `secure`, and drawing one then swapping to the other is a page that jumps. */}
-        {route === '/' && !info && (
+        {route === '/' && root === 'wait' && (
           <main className="centre-wrap">
             <span className="spinner" />
           </main>
         )}
 
-        {route === '/' && info && secure && !atMasjid && (
+        {route === '/' && info && root === 'near' && (
           <NearMe
             secure={secure}
             onFix={onFix}
@@ -414,7 +466,7 @@ export function App(): JSX.Element {
         )}
 
         {/* The masjid's own times, and under them how to reach it. */}
-        {(route === '/masjid' || (route === '/' && info && (!secure || atMasjid))) &&
+        {(route === '/masjid' || (route === '/' && root === 'masjid')) &&
           (times ? (
             <Today
               data={times}
@@ -427,6 +479,9 @@ export function App(): JSX.Element {
                 ) : null
               }
             />
+          ) : feed ? (
+            // Asked, and nothing came back from the masjid or from this phone.
+            <Unreachable />
           ) : (
             <main className="centre-wrap">
               <span className="spinner" />
@@ -486,6 +541,22 @@ export function App(): JSX.Element {
 }
 
 
+
+/** No signal and nothing saved. Says so, because a spinner here never ends; the app keeps asking
+ *  on its own and replaces this the moment it gets an answer. */
+function Unreachable(): JSX.Element {
+  return (
+    <main className="centre-wrap">
+      <section className="glass centre-card" role="status">
+        <h1 className="centre-title">Can&rsquo;t reach the masjid</h1>
+        <p className="centre-lead">
+          There are no prayer times saved on this phone yet. Check your internet connection &mdash; they will appear
+          here as soon as it is back.
+        </p>
+      </section>
+    </main>
+  );
+}
 
 function NotFound({ onHome }: { onHome: (e: React.MouseEvent) => void }): JSX.Element {
   return (

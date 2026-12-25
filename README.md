@@ -131,17 +131,17 @@ May Allah reward everyone who made it possible.
 - **Your appeals, in the app.** Paste the share link of any appeal from
   **[OpenMasjid Donations](https://github.com/OpenMasjid-Solutions/OpenMasjidDonations)** and it
   appears as a tile with its progress. Tapping **Donate** opens your Donations page to give.
-- **Your contact details**, at the top of Settings — phone, email, address, website, and links to
+- **Your contact details**, under your prayer times — phone, email, address, website, and links to
   WhatsApp, Instagram, Facebook, X, YouTube or Telegram. Fill in as much or as little as you like;
   anything blank is simply not shown.
 - **A QR code and a printable poster**, generated for you, pointing at your real public address.
   The QR points at a page that walks people through installing it, which knows which phone and
   browser is reading it — including what to do when *Add to Home Screen* is missing from an
   iPhone's Share sheet, and what to do if the link was opened inside WhatsApp or Instagram.
-- **"Who's using it"** in the admin panel: how many phones opened the app in the last month, iPhone
-  or Android, and how many opened it from their **home screen** rather than a browser — the number
-  that tells you whether the poster worked. It counts phones, never people, and forgets after 90
-  days.
+- **"Who's using it"** in the admin panel: how many daily visits the app had in the last month,
+  iPhone or Android, and how many came from a **home screen** rather than a browser — the number
+  that tells you whether the poster worked. Each phone counts at most once a day, nobody is
+  identified, and it forgets after 90 days.
 
 ### Two things it deliberately does not do
 

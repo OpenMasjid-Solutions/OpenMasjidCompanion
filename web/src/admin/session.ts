@@ -12,7 +12,7 @@
  * work.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, SIGNED_OUT_EVENT } from '../api';
 
 export interface Session {
   authed: boolean;
@@ -53,16 +53,20 @@ export function authStateOf(s: Session): AuthState {
 export function useSession(): {
   state: AuthState | null;
   error: string;
+  /** The sign-in ran out while the panel was open. The panel stays up, with whatever was typed. */
+  expired: boolean;
   reload: () => Promise<void>;
 } {
   const [state, setState] = useState<AuthState | null>(null);
   const [error, setError] = useState('');
+  const [expired, setExpired] = useState(false);
 
   const reload = useCallback(async () => {
     const r = await api.get<Session>('/api/session');
     if (r.ok) {
       setState(authStateOf(r.data));
       setError('');
+      setExpired(false);
     } else {
       setError(r.error);
     }
@@ -72,5 +76,11 @@ export function useSession(): {
     void reload();
   }, [reload]);
 
-  return { state, error, reload };
+  useEffect(() => {
+    const on = () => setExpired(true);
+    window.addEventListener(SIGNED_OUT_EVENT, on);
+    return () => window.removeEventListener(SIGNED_OUT_EVENT, on);
+  }, []);
+
+  return { state, error, expired, reload };
 }

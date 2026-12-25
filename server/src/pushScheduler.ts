@@ -92,6 +92,8 @@ export async function fanOut<T>(items: T[], concurrency: number, work: (item: T)
  *  wiped their handset" and "nothing is being delivered to anyone". */
 const FLEET_FAIL_MIN = 5;
 const FLEET_FAIL_RATIO = 0.5;
+/** How soon to offer an alert again when OpenMasjidOS did not take it. */
+const ALERT_RETRY_MS = 5 * 60_000;
 
 /**
  * What to call the i-th Jumu'ah of a day.
@@ -118,6 +120,22 @@ export interface Due {
   key: string;
 }
 
+type ToEpoch = typeof zonedTimeToEpoch;
+
+const DAY_MS = 24 * 60 * 60_000;
+const utcDate = (at: number): string => new Date(at).toISOString().slice(0, 10);
+
+/** `zonedTimeToEpoch`, remembering its answers. Made fresh for each tick, so it cannot grow. */
+function rememberedEpochs(): ToEpoch {
+  const seen = new Map<string, number>();
+  return (date, hhmm, timeZone) => {
+    const key = `${date} ${hhmm} ${timeZone}`;
+    let at = seen.get(key);
+    if (at === undefined) seen.set(key, (at = zonedTimeToEpoch(date, hhmm, timeZone)));
+    return at;
+  };
+}
+
 /**
  * Everything a subscription is due in `(after, now]`.
  *
@@ -127,17 +145,21 @@ export interface Due {
  *
  * A day is only considered when Display actually sent it. **A missing day is never
  * extrapolated** — that would be inventing a prayer time, which this app may not do.
+ *
+ * `toEpoch` is replaceable so a tick can share one memo of the conversion across every phone: the
+ * answers are the same for all of them, and working them out again per phone is what once made a
+ * tick take seconds.
  */
-export function dueFor(feed: TimetableFeed, prefs: Prefs, after: number, now: number): Due[] {
+export function dueFor(feed: TimetableFeed, prefs: Prefs, after: number, now: number, toEpoch: ToEpoch = zonedTimeToEpoch): Due[] {
   const out: Due[] = [];
   if (now <= after) return out;
   const wanted = new Set(prefs.prayers);
   if (wanted.size === 0) return out;
 
-  // Two days either side of the window is ample: the window is seconds wide in practice, and
-  // a lead time can only pull a send an hour earlier.
-  const from = after - 36 * 60 * 60_000;
-  const to = now + 36 * 60 * 60_000;
+  // Only the days around the window, by calendar date and before any timezone work. Two either
+  // side is ample: no zone is a full day from UTC, and a lead time is an hour at most.
+  const first = utcDate(after - 2 * DAY_MS);
+  const last = utcDate(now + 2 * DAY_MS);
 
   /**
    * One prayer's two possible moments, filtered to the window.
@@ -157,16 +179,17 @@ export function dueFor(feed: TimetableFeed, prefs: Prefs, after: number, now: nu
     only?: 'adhan' | 'iqamah',
   ) => {
     if (prefs.adhan && only !== 'iqamah' && isHhmm(adhan)) {
-      const at = zonedTimeToEpoch(day.date, adhan, feed.timezone);
-      if (at >= from && at <= to && at > after && at <= now) out.push({ at, prayer, date: day.date, kind: 'adhan', hhmm: adhan, label, key });
+      const at = toEpoch(day.date, adhan, feed.timezone);
+      if (at > after && at <= now) out.push({ at, prayer, date: day.date, kind: 'adhan', hhmm: adhan, label, key });
     }
     if (prefs.beforeIqamah !== null && only !== 'adhan' && isHhmm(iqamah)) {
-      const at = zonedTimeToEpoch(day.date, iqamah, feed.timezone) - prefs.beforeIqamah * 60_000;
-      if (at >= from && at <= to && at > after && at <= now) out.push({ at, prayer, date: day.date, kind: 'iqamah', hhmm: iqamah, label, key });
+      const at = toEpoch(day.date, iqamah, feed.timezone) - prefs.beforeIqamah * 60_000;
+      if (at > after && at <= now) out.push({ at, prayer, date: day.date, kind: 'iqamah', hhmm: iqamah, label, key });
     }
   };
 
   for (const day of feed.days) {
+    if (day.date < first || day.date > last) continue;
     // **Jumu'ah STANDS IN FOR Dhuhr on the day it is held**, exactly as it does in the day view
     // (`slotsFor`). A Dhuhr reminder on a Friday would be a reminder about a jamā'ah the masjid
     // is not holding, at a time nobody is gathering.
@@ -304,7 +327,10 @@ export class PushScheduler {
   /** ms epoch of the last announcement, for the cooldown. In memory on purpose: a restart is
    *  not a double-send, and the guard exists for the double-tap that happens in one session. */
   lastAnnouncedAt = 0;
+  /** The admin has been told about the present run of failures. */
   private alerted = false;
+  /** An alert OpenMasjidOS has not accepted yet, and when to offer it again. */
+  private pendingAlert: { message: string; retryAt: number } | null = null;
 
   constructor(
     private readonly subs: Subscriptions,
@@ -317,6 +343,7 @@ export class PushScheduler {
     /** Injectable so a test drives it without real network or real waiting. */
     private readonly send = sendOne,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    private readonly alert = raiseAlert,
   ) {}
 
   start(): void {
@@ -392,17 +419,20 @@ export class PushScheduler {
     // Rule 2: never reach further back than the grace window, however long we were away.
     const floor = now - GRACE_MS;
 
-let attempted = 0;
+    let attempted = 0;
     let failed = 0;
 
     // Worked out first, so the fan-out below is pure sending. A subscription with nothing due
     // still has its window advanced, or it re-scans the same span for ever.
     const work: { row: (typeof rows)[number]; due: Due[] }[] = [];
+    const idle: number[] = [];
+    const toEpoch = rememberedEpochs();
     for (const row of rows) {
-      const due = dueFor(feed, row.prefs, Math.max(row.sentThrough, floor), now);
-      if (due.length === 0) this.subs.markSent(row.id, now, false);
+      const due = dueFor(feed, row.prefs, Math.max(row.sentThrough, floor), now, toEpoch);
+      if (due.length === 0) idle.push(row.id);
       else work.push({ row, due });
     }
+    this.subs.markIdle(idle, now);
 
     await fanOut(work, CONCURRENCY, async ({ row, due }) => {
       // Rule 4, once per subscription rather than once per notification: the point is to
@@ -438,7 +468,7 @@ let attempted = 0;
       if (ok) this.lastSentAt = now;
     });
 
-    await this.maybeAlert(attempted, failed);
+    await this.maybeAlert(attempted, failed, now);
     return result;
   }
 
@@ -558,16 +588,22 @@ let attempted = 0;
    *
    * Once per episode, and only when a real majority of a real number of attempts failed —
    * an alert per failed send would be a way of telling the admin nothing.
+   *
+   * **Only sends that WORK end an episode.** Most ticks send nothing at all, and nothing sent is
+   * not evidence of anything: treating it as recovery meant a fresh alert for every failing prayer.
    */
-  private async maybeAlert(attempted: number, failed: number): Promise<void> {
-    const bad = attempted >= FLEET_FAIL_MIN && failed / attempted >= FLEET_FAIL_RATIO;
-    if (!bad) {
-      this.alerted = false; // the episode is over; the next one may alert again
-      return;
+  private async maybeAlert(attempted: number, failed: number, now: number): Promise<void> {
+    if (attempted > 0 && failed / attempted < FLEET_FAIL_RATIO) {
+      this.alerted = false;
+      this.pendingAlert = null;
+    } else if (attempted >= FLEET_FAIL_MIN && !this.alerted) {
+      this.alerted = true;
+      this.pendingAlert = { message: `${failed} of ${attempted} prayer reminders were rejected by the phones' push services.`, retryAt: now };
+      log.warn(`${failed} of ${attempted} prayer notifications were rejected — raising the push-failing alert`);
     }
-    if (this.alerted) return;
-    this.alerted = true;
-    log.warn(`${failed} of ${attempted} prayer notifications were rejected — raising the push-failing alert`);
-    await raiseAlert('push-failing', `${failed} of ${attempted} prayer reminders were rejected by the phones' push services.`);
+    if (!this.pendingAlert || now < this.pendingAlert.retryAt) return;
+    // OpenMasjidOS may be restarting at the very moment this matters. Keep it and offer it again.
+    if ((await this.alert('push-failing', this.pendingAlert.message)) === 'unavailable') this.pendingAlert.retryAt = now + ALERT_RETRY_MS;
+    else this.pendingAlert = null;
   }
 }

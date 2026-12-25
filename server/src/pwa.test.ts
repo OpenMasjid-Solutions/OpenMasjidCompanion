@@ -283,7 +283,7 @@ test('THE TIMETABLE IS NETWORK-FIRST, and the cache is only its fallback', async
     // definition, which is what the policy is actually decided by.
     assert.match(
       body,
-      /if \(isTimetable\(url\)\) \{[\s\S]{0,160}?networkFirst\(/,
+      /if \(isTimetable\(url\) \|\| isBootstrap\(url\)\) \{[\s\S]{0,160}?networkFirst\(/,
       'the timetable route must call networkFirst — stale-while-revalidate here serves an old prayer time',
     );
     // The appeals keep the old policy on purpose: a progress bar a minute out of date is a

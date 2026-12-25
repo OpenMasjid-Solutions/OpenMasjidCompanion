@@ -161,6 +161,9 @@ export class TimetableService {
     const from = shiftDate(dateInZone(new Date(now), zone), -DAYS_BEHIND);
 
     const res = await getTimetable(id, from, WINDOW_DAYS);
+    // The admin chose another timetable while this was on its way. Saving it now would bring the
+    // old hall's times back, and a failure would be blamed on the new one.
+    if (this.chosenId !== id) return KEEP;
     if (!res.ok) {
       await this.noteFailure(res.failure, now);
       return KEEP;
@@ -210,7 +213,7 @@ export class TimetableService {
     if (!this.failingSince || now - this.failingSince < OUTAGE_ALERT_AFTER_MS) return;
     if (!this.cache.peek(now).value) return;
 
-    this.alertedThisOutage = true;
+    this.alertedThisOutage = true; // claimed before the await, so two polls cannot both send
     const hours = Math.round((now - this.failingSince) / 3_600_000);
     const result = await raiseAlert(
       'timetable-unavailable',
@@ -218,6 +221,9 @@ export class TimetableService {
         `Musallis are being shown the last times it received, marked as out of date. ${this.failure?.admin ?? ''}`.trim(),
     );
     log.warn(`timetable-unavailable alert: ${result}`);
+    // Not delivered is not alerted: the next failed poll tries again. `disabled_by_admin` is an
+    // answer, and is never retried.
+    if (result === 'unavailable') this.alertedThisOutage = false;
   }
 
   /** Keep the window fresh in the background, so a phone opening the app reads a warm cache

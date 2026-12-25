@@ -195,6 +195,9 @@ test('a genuinely public host is NOT treated as private — that warning has to 
     '11.0.0.1', // just outside 10/8
     '192.169.0.1', // just outside 192.168/16
     '2606:4700::1111',
+    'fdmasjid.org', // a name, not an fd00::/8 address
+    'fcbarcelona.com',
+    'fe80.example.org',
   ]) {
     assert.equal(fabric.isPrivateHost(host), false, `${host} should NOT count as private`);
   }

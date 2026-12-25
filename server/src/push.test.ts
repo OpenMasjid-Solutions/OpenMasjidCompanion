@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from './store';
-import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, MAX_SUBSCRIPTIONS, type Prefs, type Vapid, PRAYERS, PrefsSchema, safeEndpoint, sendOne, Subscriptions, vapidKeys } from './push';
+import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, MAX_SUBSCRIPTIONS, type Prefs, type Vapid, PRAYERS, PrefsSchema, SubscribeSchema, isPushEndpoint, publicOnly, safeEndpoint, sendOne, Subscriptions, vapidKeys } from './push';
 import { GRACE_MS, PushScheduler, STALE_LIMIT_MS, announcementFor, dueFor, fanOut, notificationFor } from './pushScheduler';
 import { SCHEDULE_GRACE_MS, Schedules } from './schedules';
 import { formatTimeIn, isHhmm, tzOffsetMs, zonedTimeToEpoch } from './zoned';
@@ -33,6 +33,9 @@ import type { FastifyInstance } from 'fastify';
 import { COOKIE } from './auth';
 import { resetBasePath } from './basePath';
 import https from 'node:https';
+import net from 'node:net';
+import type dns from 'node:dns';
+import type { AlertResult } from './fabric';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
@@ -457,7 +460,7 @@ test('with no subscribers, a tick says so rather than pretending to work', async
 
 const MODULES = ['./config', './fabric', './site', './cache', './server', './store', './auth', './basePath', './changelog', './rateLimit', './timetable', './timetableService', './icons', './webmanifest', './png', './push', './pushScheduler', './campaigns'];
 
-async function routeScenario(): Promise<{ app: FastifyInstance; cleanup: () => Promise<void> }> {
+async function routeScenario(seed?: (store: Store) => void): Promise<{ app: FastifyInstance; cleanup: () => Promise<void> }> {
   const platform = http.createServer((req, res) => {
     if (req.url === '/api/auth/session') {
       const ok = !!req.headers['x-openmasjid-app-secret'] && /omos_session=/.test(req.headers.cookie ?? '');
@@ -486,6 +489,7 @@ async function routeScenario(): Promise<{ app: FastifyInstance; cleanup: () => P
   const { Store: S } = require('./store') as typeof import('./store');
   const { buildServer } = require('./server') as typeof import('./server');
   const store = new S(path.join(dir, 'data'));
+  seed?.(store);
   const app = await buildServer({ store, publicDir: path.join(dir, 'nope') });
   await app.ready();
 
@@ -623,6 +627,9 @@ function selfSigned(dir: string): { key: Buffer; cert: Buffer } {
   return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
 }
 
+/** These tests ARE the push service, so theirs is the one private address `sendOne` may use. */
+const LOCAL = { allowPrivate: true };
+
 test('A REAL PUSH IS SIGNED, ENCRYPTED, AND CARRIES NO PLAINTEXT', { skip: haveOpenssl() ? false : 'openssl is not on PATH' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-wire-'));
   const tls = selfSigned(dir);
@@ -660,6 +667,7 @@ test('A REAL PUSH IS SIGNED, ENCRYPTED, AND CARRIES NO PLAINTEXT', { skip: haveO
       { endpoint: `https://127.0.0.1:${port(service)}/push/abc`, ...keys },
       { title: 'Maghrib — Masjid An-Noor', body: 'Iqamah in 15 minutes — 7:50 PM', tag: '2026-08-24:maghrib:iqamah', url: 'https://omos.example.org/companion' },
       'https://omos.example.org',
+      LOCAL,
     );
 
     assert.equal(outcome, 'sent');
@@ -681,8 +689,8 @@ test('A REAL PUSH IS SIGNED, ENCRYPTED, AND CARRIES NO PLAINTEXT', { skip: haveO
     assert.ok(got.body.length > 100, 'and something was actually sent');
 
     // The two statuses the scheduler acts on differently, from a real HTTP response.
-    assert.equal(await sendOne(vapid, { endpoint: `https://127.0.0.1:${port(dead)}/x`, ...keys }, { title: 't', body: 'b', tag: 'g', url: '/' }, 'https://x.example'), 'gone');
-    assert.equal(await sendOne(vapid, { endpoint: `https://127.0.0.1:${port(wobbly)}/x`, ...keys }, { title: 't', body: 'b', tag: 'g', url: '/' }, 'https://x.example'), 'failed');
+    assert.equal(await sendOne(vapid, { endpoint: `https://127.0.0.1:${port(dead)}/x`, ...keys }, { title: 't', body: 'b', tag: 'g', url: '/' }, 'https://x.example', LOCAL), 'gone');
+    assert.equal(await sendOne(vapid, { endpoint: `https://127.0.0.1:${port(wobbly)}/x`, ...keys }, { title: 't', body: 'b', tag: 'g', url: '/' }, 'https://x.example', LOCAL), 'failed');
   } finally {
     if (savedTls === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
     else process.env.NODE_TLS_REJECT_UNAUTHORIZED = savedTls;
@@ -1314,5 +1322,254 @@ test('the scheduler still works with no schedules attached at all', async () => 
     assert.equal(r.skipped, 'no-subscribers');
   } finally {
     bare.cleanup();
+  }
+});
+
+// ── An address chosen by a stranger ──────────────────────────────────────────
+//
+// Signing up is unauthenticated, and this server POSTs to whatever address was signed up.
+
+test('A PUSH ADDRESS MUST BE A PUBLIC HTTPS ONE', () => {
+  for (const good of ['https://fcm.googleapis.com/fcm/send/x', 'https://web.push.apple.com/x', 'https://updates.push.services.mozilla.com/wpush/v2/x']) {
+    assert.equal(isPushEndpoint(good), true, good);
+  }
+  const bad = [
+    'http://fcm.googleapis.com/x', // not https
+    'https://127.0.0.1:9/x',
+    'https://192.168.1.1/x',
+    'https://169.254.169.254/latest/meta-data',
+    'https://[::1]/x',
+    'https://[fe80::1]/x',
+    'https://[fd12::1]/x',
+    'https://[::ffff:192.168.1.1]/x', // the same router, spelled as IPv6
+    'https://2130706433/x', // 127.0.0.1 as one number
+    'https://localhost/x',
+    'https://localhost./x',
+    'https://display/x',
+    'https://box.local/x',
+    'https://user:pw@push.example/x',
+    'file:///etc/passwd',
+  ];
+  for (const endpoint of bad) {
+    assert.equal(isPushEndpoint(endpoint), false, endpoint);
+    assert.equal(SubscribeSchema.safeParse(sub(endpoint)).success, false, `${endpoint} must not be stored`);
+  }
+});
+
+test('THE SUBSCRIBE ROUTE REFUSES A LAN ADDRESS', async () => {
+  const s = await routeScenario();
+  try {
+    const res = await s.app.inject({ method: 'POST', url: '/api/public/push/subscribe', payload: body('https://192.168.1.1/admin') });
+    assert.equal(res.statusCode, 400);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('a public name that RESOLVES to a private address is refused at connect time', async () => {
+  const answering = (...addresses: string[]) =>
+    ((_h: string, _o: unknown, cb: (e: null, a: dns.LookupAddress[]) => void) =>
+      cb(null, addresses.map((address) => ({ address, family: net.isIP(address) })))) as unknown as typeof dns.lookup;
+  const ask = (lookup: net.LookupFunction, all: boolean) =>
+    new Promise<{ err: Error | null; address: unknown }>((r) => lookup('push.example', { all }, (err, address) => r({ err, address })));
+
+  assert.ok((await ask(publicOnly(answering('192.168.1.1')), false)).err);
+  assert.ok((await ask(publicOnly(answering('8.8.8.8', '127.0.0.1')), true)).err, 'one private answer spoils the set');
+  assert.ok((await ask(publicOnly(answering()), false)).err, 'no answer is not an address');
+  assert.equal((await ask(publicOnly(answering('8.8.8.8')), false)).address, '8.8.8.8');
+  assert.deepEqual((await ask(publicOnly(answering('8.8.8.8')), true)).address, [{ address: '8.8.8.8', family: 4 }]);
+});
+
+/** Keys that encrypt for real; `sendOne` never reaches the network without them. */
+function realKeys() {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  return { p256dh: ecdh.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') };
+}
+
+test('A PUSH SERVICE THAT NEVER ANSWERS IS GIVEN UP ON', async () => {
+  // It accepts the connection and says nothing. There was no deadline here at all, and because
+  // the scheduler waits for every send, one of these stopped every reminder until a restart.
+  const s = tempStore();
+  const held: net.Socket[] = [];
+  const silent = net.createServer((c) => {
+    held.push(c);
+    c.on('error', () => undefined);
+    c.resume();
+  });
+  try {
+    await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r));
+    const started = Date.now();
+    const outcome = await sendOne(
+      vapidKeys(s.store),
+      { endpoint: `https://127.0.0.1:${(silent.address() as AddressInfo).port}/x`, ...realKeys() },
+      { title: 't', body: 'b', tag: 'g', url: '/' },
+      'https://x.example',
+      { ...LOCAL, timeoutMs: 200 },
+    );
+    assert.equal(outcome, 'failed', 'a failure, not a dead phone: a real service may have a bad minute');
+    assert.ok(held.length > 0, 'it did connect');
+    assert.ok(Date.now() - started < 5_000);
+  } finally {
+    held.forEach((c) => c.destroy());
+    await new Promise<void>((r) => silent.close(() => r()));
+    s.cleanup();
+  }
+});
+
+test('an unusable address stored before sign-ups were checked is cleared out, unsent', async () => {
+  const s = tempStore();
+  try {
+    const outcome = await sendOne(vapidKeys(s.store), { endpoint: 'https://192.168.1.1/x', ...realKeys() }, { title: 't', body: 'b', tag: 'g', url: '/' }, 'https://x.example');
+    assert.equal(outcome, 'gone');
+  } finally {
+    s.cleanup();
+  }
+});
+
+// ── The cost of a tick ───────────────────────────────────────────────────────
+
+/** Display's real window: thirty-seven days, not the five the other tests make do with. */
+const longFeed = (): TimetableFeed => {
+  const start = Date.parse('2026-08-23T00:00:00Z');
+  return feed({ days: Array.from({ length: 37 }, (_, i) => day(new Date(start + i * 86_400_000).toISOString().slice(0, 10))) as TimetableFeed['days'] });
+};
+
+test('FIVE HUNDRED PHONES DO NOT STOP THE SERVER', async () => {
+  // Everything before the first send is synchronous, so its cost is time in which the app answers
+  // nobody. It was over five seconds here with the default settings and twelve with the adhan on.
+  const s = tempStore();
+  try {
+    const subs = new Subscriptions(s.store);
+    const now = Date.parse('2026-08-24T15:00:00Z'); // nothing due: the ordinary tick
+    s.store.db.transaction(() => {
+      for (let i = 0; i < 500; i += 1) subs.put(sub(`https://push.example/${i}`, { adhan: true }), now - 60_000);
+    })();
+    const scheduler = new PushScheduler(subs, { publicKey: 'p', privateKey: 'p' }, () => ({ feed: longFeed(), at: now }), () => 'https://x.example', null, async () => 'sent', async () => {});
+    const started = performance.now();
+    await scheduler.tick(now);
+    const took = performance.now() - started;
+    assert.ok(took < 1_000, `a tick for 500 phones took ${Math.round(took)}ms`);
+    assert.ok(subs.all().every((r) => r.sentThrough === now), 'and every window still moved on');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('looking only at nearby days misses nothing, in the zones furthest from UTC', () => {
+  for (const timezone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', NY]) {
+    const f = { ...longFeed(), timezone };
+    for (const date of ['2026-08-24', '2026-09-10']) {
+      for (const [prayer, hhmm] of [['fajr', '05:30'], ['isha', '21:30']] as const) {
+        const at = zonedTimeToEpoch(date, hhmm, timezone) - 60 * 60_000; // the longest lead there is
+        const due = dueFor(f, prefs({ prayers: [prayer], beforeIqamah: 60 }), at - GRACE_MS, at);
+        assert.deepEqual(due.map((d) => [d.date, d.prayer]), [[date, prayer]], `${timezone} ${date} ${prayer}`);
+      }
+    }
+  }
+});
+
+// ── Telling the admin that nothing is getting through ────────────────────────
+
+/** Six phones wanting Maghrib and Isha, a push service whose health is a switch, and a platform
+ *  whose answers are scripted. */
+function alertScenario(answers: AlertResult[] = []) {
+  const s = tempStore();
+  const subs = new Subscriptions(s.store);
+  const state = { broken: true, alerts: 0 };
+  const start = Date.parse('2026-08-24T22:00:00Z');
+  for (let i = 0; i < 6; i += 1) subs.put(sub(`https://push.example/${i}`, { prayers: ['maghrib', 'isha'] }), start);
+  const scheduler = new PushScheduler(
+    subs,
+    { publicKey: 'p', privateKey: 'p' },
+    () => ({ feed: longFeed(), at: start }),
+    () => 'https://x.example',
+    null,
+    async () => (state.broken ? 'failed' : 'sent'),
+    async () => {},
+    async () => {
+      state.alerts += 1;
+      return answers.shift() ?? 'sent';
+    },
+  );
+  return { ...s, scheduler, state };
+}
+const MAGHRIB_DUE = Date.parse('2026-08-24T23:35:00Z'); // 19:50 less fifteen minutes, EDT
+const ISHA_DUE = Date.parse('2026-08-25T01:15:00Z');
+
+test('A QUIET TICK IS NOT A RECOVERY: one episode, one alert', async () => {
+  const s = alertScenario();
+  try {
+    await s.scheduler.tick(MAGHRIB_DUE);
+    assert.equal(s.state.alerts, 1);
+    await s.scheduler.tick(MAGHRIB_DUE + 30_000); // nothing due, as on nearly every tick
+    await s.scheduler.tick(ISHA_DUE);
+    assert.equal(s.state.alerts, 1, 'still the same failure, still already reported');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('sends that work end the episode, so the next failure is reported', async () => {
+  const s = alertScenario();
+  try {
+    await s.scheduler.tick(MAGHRIB_DUE);
+    s.state.broken = false;
+    await s.scheduler.tick(ISHA_DUE);
+    assert.equal(s.state.alerts, 1);
+    s.state.broken = true;
+    await s.scheduler.tick(MAGHRIB_DUE + 86_400_000);
+    assert.equal(s.state.alerts, 2, 'a fresh failure is a fresh alert');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('an alert OpenMasjidOS did not take is offered again, and then not repeated', async () => {
+  const s = alertScenario(['unavailable', 'unavailable', 'sent']);
+  try {
+    await s.scheduler.tick(MAGHRIB_DUE);
+    await s.scheduler.tick(MAGHRIB_DUE + 30_000);
+    assert.equal(s.state.alerts, 1, 'not hammered every thirty seconds');
+    for (const mins of [5, 10, 15, 20]) await s.scheduler.tick(MAGHRIB_DUE + mins * 60_000);
+    assert.equal(s.state.alerts, 3, 'offered until it was taken, and not after');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('an admin who switched the alert off is not asked again', async () => {
+  const s = alertScenario(['disabled_by_admin']);
+  try {
+    for (const mins of [0, 5, 10]) await s.scheduler.tick(MAGHRIB_DUE + mins * 60_000);
+    assert.equal(s.state.alerts, 1);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('A ONE-OFF WHOSE TIME HAS PASSED IS REFUSED BY NAME, and one weeks away is given its time', async () => {
+  const s = await routeScenario((store) => {
+    store.set('timetable.id', 'tt_main');
+    store.setJson('timetable.feed', feed({ timezone: 'UTC' }));
+    store.set('timetable.feedAt', String(Date.now()));
+  });
+  try {
+    const sess = await s.app.inject({ method: 'GET', url: '/api/session', headers: { cookie: 'omos_session=x' } });
+    const cookie = `${COOKIE}=${sess.cookies.find((c) => c.name === COOKIE)!.value}`;
+    const add = async (at: number) => {
+      const [date, time] = new Date(at).toISOString().split('T');
+      const payload = { text: 'Eid prayer is at 8', repeat: 'once', date, time: time.slice(0, 5), confirm: true };
+      return (await s.app.inject({ method: 'POST', url: '/api/admin/announcements', headers: { cookie }, payload })).json<{ data: { refused: string } }>().data.refused;
+    };
+    assert.equal(await add(Date.now() - 2 * 60_000), 'past');
+    assert.equal(await add(Date.now() + 30 * 86_400_000), '');
+
+    const list = await s.app.inject({ method: 'GET', url: '/api/admin/announcements', headers: { cookie } });
+    const { schedules } = list.json<{ data: { schedules: { nextAt: number | null }[] } }>().data;
+    assert.equal(schedules.length, 1, 'the refused one was not stored');
+    assert.ok(schedules[0].nextAt! > Date.now() + 29 * 86_400_000, 'never "nothing more to send"');
+  } finally {
+    await s.cleanup();
   }
 });

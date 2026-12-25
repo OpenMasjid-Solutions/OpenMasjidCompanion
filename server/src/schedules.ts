@@ -77,7 +77,8 @@ export interface Schedule {
 
 export const NewScheduleSchema = z
   .object({
-    text: z.string().min(1).max(ANNOUNCE_MAX_CHARS * 2),
+    // Trimmed first: a message of only spaces would arrive as an empty notification.
+    text: z.string().trim().min(1).max(ANNOUNCE_MAX_CHARS * 2),
     repeat: z.enum(REPEATS),
     time: z.string().refine(isHhmm, 'a time must be HH:mm'),
     days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
@@ -91,7 +92,9 @@ export const NewScheduleSchema = z
   // store rather than merely unlikely: a weekly schedule with no days chosen and a one-off with
   // no date are both rows that would sit in the list looking armed and never send anything.
   .refine((v) => v.repeat !== 'weekly' || v.days.length > 0, { message: 'a weekly announcement needs at least one day' })
-  .refine((v) => v.repeat !== 'once' || v.date !== '', { message: 'a one-off announcement needs a date' });
+  .refine((v) => v.repeat !== 'once' || v.date !== '', { message: 'a one-off announcement needs a date' })
+  // "2026-02-31" has the right shape and is not a day; the arithmetic would quietly make it 3 March.
+  .refine((v) => !v.date || shiftDate(v.date, 0) === v.date, { message: 'that date does not exist' });
 
 export type NewSchedule = z.infer<typeof NewScheduleSchema>;
 
@@ -118,9 +121,14 @@ export function shiftDate(date: string, days: number): string {
   return new Date(t).toISOString().slice(0, 10);
 }
 
-/** Does this schedule fire on this calendar date at all? */
-function fallsOn(s: Pick<Schedule, 'repeat' | 'days' | 'date'>, date: string): boolean {
-  if (s.repeat === 'once') return s.date === date;
+/** A one-off's single moment, or null when it has no date. Asked for directly: it may be months
+ *  away, and the day-by-day walks below only look a week and a day in either direction. */
+function onceAt(s: Pick<Schedule, 'date' | 'time'>, timeZone: string): number | null {
+  return s.date ? zonedTimeToEpoch(s.date, s.time, timeZone) : null;
+}
+
+/** Does this repeating schedule fire on this calendar date at all? */
+function fallsOn(s: Pick<Schedule, 'repeat' | 'days'>, date: string): boolean {
   if (s.repeat === 'daily') return true;
   return s.days.includes(weekdayOf(date));
 }
@@ -134,6 +142,10 @@ function fallsOn(s: Pick<Schedule, 'repeat' | 'days' | 'date'>, date: string): b
  * the previous occurrence of any weekly schedule and cheap enough not to think about.
  */
 export function previousRun(s: Pick<Schedule, 'repeat' | 'days' | 'date' | 'time'>, now: number, timeZone: string): number | null {
+  if (s.repeat === 'once') {
+    const at = onceAt(s, timeZone);
+    return at !== null && at <= now ? at : null;
+  }
   let date = localDateIn(now, timeZone);
   for (let i = 0; i <= 8; i += 1) {
     if (fallsOn(s, date)) {
@@ -148,6 +160,10 @@ export function previousRun(s: Pick<Schedule, 'repeat' | 'days' | 'date' | 'time
 /** The next occurrence strictly after `now`, or null when there will never be one — a one-off
  *  whose moment has passed. What the admin panel prints as "next". */
 export function nextRun(s: Pick<Schedule, 'repeat' | 'days' | 'date' | 'time'>, now: number, timeZone: string): number | null {
+  if (s.repeat === 'once') {
+    const at = onceAt(s, timeZone);
+    return at !== null && at > now ? at : null;
+  }
   let date = localDateIn(now, timeZone);
   for (let i = 0; i <= 8; i += 1) {
     if (fallsOn(s, date)) {

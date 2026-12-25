@@ -160,6 +160,8 @@ test('every alert id is declared, kebab-case, and carries wording an admin can a
     assert.match(a.id, /^[a-z0-9][a-z0-9-]*$/, `alert id "${a.id}" must be kebab-case`);
     assert.ok(a.label && a.label.length <= 80, `alert "${a.id}" needs a short label`);
     assert.ok(a.description && a.description.length > 40, `alert "${a.id}" needs a description that says what to do about it`);
+    // The catalog cuts at 200 (OpenMasjidAPPS scripts/build-catalog.mjs), mid-sentence.
+    assert.ok(a.description.trim().length <= 200, `alert "${a.id}" is ${a.description.trim().length} characters; admins see only the first 200`);
   }
 });
 

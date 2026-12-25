@@ -167,3 +167,19 @@ test('WITHIN A MILE OF THE MASJID, Near me steps aside — and only with both po
   assert.deepEqual(routes(tabsFor(0, true, false)), ['/', '/masjid', '/qibla', '/settings']);
   assert.deepEqual(routes(tabsFor(0, false, true)), ['/', '/settings'], 'the LAN has no Near me to hide');
 });
+
+test('A BOOTSTRAP THAT NEVER COMES ENDS IN THE MASJID’S TIMES, never an endless wait', async () => {
+  const { rootView } = await import('./App');
+  assert.equal(rootView(false, false, false, false), 'wait', 'just opened');
+  assert.equal(rootView(false, true, false, false), 'masjid', 'it failed, or it is taking too long');
+  // Once it is in, it decides, whatever happened on the way.
+  assert.equal(rootView(true, true, true, false), 'near');
+  assert.equal(rootView(true, false, true, true), 'masjid', 'at the masjid');
+  assert.equal(rootView(true, false, false, false), 'masjid', 'on the LAN');
+});
+
+test('the browser tab says whose page it is', async () => {
+  const { titleFor } = await import('./App');
+  assert.equal(titleFor('/admin'), 'OpenMasjid Companion');
+  for (const r of ['/', '/masjid', '/give', '/settings'] as const) assert.equal(titleFor(r), 'Prayer times');
+});

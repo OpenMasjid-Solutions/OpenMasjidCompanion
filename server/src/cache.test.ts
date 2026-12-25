@@ -16,7 +16,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Cached, KEEP, loaded } from './cache';
+import { Cached, KEEP, type Load, loaded } from './cache';
 
 const T0 = 1_760_000_000_000;
 
@@ -170,4 +170,31 @@ test('clear drops the value as well, for a setting that made it meaningless', as
   c.clear();
   assert.equal(c.peek(T0).value, undefined);
   assert.equal(c.peek(T0).at, 0);
+});
+
+test('A LOAD THAT BEGAN BEFORE clear CANNOT WRITE ITS ANSWER AFTER IT', async () => {
+  // The admin picks another timetable while the first is still being fetched. The slow answer is
+  // about the old one, and landing last must not make it win.
+  const waiting: ((v: Load<string>) => void)[] = [];
+  const cache = new Cached<string>(() => new Promise((r) => waiting.push(r)), 60_000);
+  const old = cache.get(1_000);
+  cache.clear();
+  const fresh = cache.get(2_000);
+  waiting[0](loaded('old'));
+  await old;
+  const joined = cache.get(2_500);
+  assert.equal(waiting.length, 2, 'the old load finishing must not lose track of the new one');
+  waiting[1](loaded('new'));
+  assert.equal((await fresh).value, 'new');
+  assert.equal((await joined).value, 'new');
+
+  const late = new Cached<string>(() => new Promise((r) => waiting.push(r)), 60_000);
+  const first = late.get(1_000);
+  late.clear();
+  const second = late.get(2_000);
+  waiting[3](loaded('new'));
+  await second;
+  waiting[2](loaded('old'));
+  await first;
+  assert.equal(late.peek(3_000).value, 'new', 'however late it lands');
 });

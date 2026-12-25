@@ -1901,3 +1901,29 @@ with the contact card underneath it; Settings no longer carries the contact card
   decimals (~1 km), cached a day, one request a second. No name is an ordinary answer.
 - **The LAN.** A browser gives no location to plain http, so on the masjid's wifi there is no
   Near me at all and `/` is the masjid's timetable, as before — a hallway screen is unaffected.
+
+## The quality sweep (after 0.3.1-dev.10)
+
+Decisions from fixing the sweep's clear bugs, where the reason is not visible in the code.
+
+- **A push endpoint is an address a stranger gives us to call.** So it must be public https when it
+  is stored (`isPushEndpoint`), and again at the moment of connecting (`publicOnly`, a DNS lookup
+  that refuses private answers), because a public name can resolve to a private address. Each send
+  has one 10 second deadline covering connection, headers and body: `web-push`'s own timeout only
+  watches for silence, and one hung send held the scheduler's lock until restart. We still use
+  `web-push` for the signing and encryption, and post the result ourselves.
+- **A deadline covers the body.** `AbortSignal.timeout` stays armed until `readBody` finishes, and
+  every body has a size cap. Clearing the timer at the headers left a stalled body unbounded.
+- **The scheduler works out each day's times once per run,** and only for days within two of today.
+  Building a time formatter is the expensive step, so `zoned.ts` keeps one per zone.
+- **An alert episode ends on a send that worked,** never on a quiet run with nothing to send, and an
+  alert the platform did not receive is retried every five minutes.
+- **An update installs whole or not at all.** `sw.tmpl` fetches the page and every script it names
+  before replacing the old version, and moves the saved timetable across with its original date.
+- **The root does not wait for ever for `/api/app`.** After a failure or five seconds it draws the
+  masjid's times (`rootView`), and does not swap to Near me when the answer finally arrives.
+- **An expired admin sign-in is a banner, not the sign-in screen,** because swapping the panel out
+  would discard whatever had been typed. `api.ts` notices the 401 for every admin call.
+
+**Known limit:** push sign-ups are not limited per phone, so many fake sign-ups with silent hosts
+can still slow a run (ten at a time, ten seconds each). That belongs to the rate-limit redesign.

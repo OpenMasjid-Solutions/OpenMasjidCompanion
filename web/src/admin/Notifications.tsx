@@ -73,7 +73,7 @@ export function Notifications(): JSX.Element {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
       if (!sub) {
-        setResult('This device isn’t signed up for reminders yet. Open the app’s prayer times, tap the bell, and turn them on — then try again here.');
+        setResult('This device isn’t signed up for reminders yet. In the app, go to Settings, turn on prayer reminders, then try again here.');
         setBusy('');
         return;
       }

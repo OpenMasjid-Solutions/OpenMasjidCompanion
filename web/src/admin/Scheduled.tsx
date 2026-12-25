@@ -211,7 +211,7 @@ function NewSchedule({ data, onAdded }: { data: Listing; onAdded: () => Promise<
   const save = async () => {
     setSaving(true);
     setOutcome('');
-    const r = await api.post<{ refused: '' | 'full' | 'no-timezone' }>('/api/admin/announcements', {
+    const r = await api.post<{ refused: '' | 'full' | 'no-timezone' | 'past' }>('/api/admin/announcements', {
       text: body,
       repeat,
       time,
@@ -221,6 +221,7 @@ function NewSchedule({ data, onAdded }: { data: Listing; onAdded: () => Promise<
     });
     if (!r.ok) setOutcome(r.error);
     else if (r.data.refused === 'full') setOutcome('There is no room for another standing announcement.');
+    else if (r.data.refused === 'past') setOutcome('That time has already passed. Choose a later one.');
     else if (r.data.refused === 'no-timezone') setOutcome('This app does not know your masjid’s timezone yet, so it can’t schedule anything.');
     else {
       setText('');

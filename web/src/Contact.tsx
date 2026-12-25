@@ -2,11 +2,7 @@
 // Copyright (C) 2026 OpenMasjid-Solutions
 
 /**
- * The masjid's own details, at the top of Settings.
- *
- * First on the screen because it is the only thing here that belongs to the MASJID — everything
- * below it is the reader's own choice about their own phone, and mixing the two would make the
- * masjid's phone number look like a setting somebody could change.
+ * The masjid's own details, under its prayer times on the My Masjid tab.
  *
  * **Nothing is drawn for a field that was left empty.** A masjid that filled in a phone number
  * and nothing else gets a card with a phone number on it, not a row of blanks and not a "no

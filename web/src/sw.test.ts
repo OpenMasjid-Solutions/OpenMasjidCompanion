@@ -27,8 +27,7 @@ const BASE = '/companion';
 const TIMETABLE = `https://masjid.example${BASE}/api/public/timetable`;
 
 /** The smallest Cache Storage that behaves like the real one for our purposes: keyed by URL. */
-function makeCaches() {
-  const stores = new Map<string, Map<string, Response>>();
+function makeCaches(stores = new Map<string, Map<string, Response>>()) {
   const open = async (name: string) => {
     if (!stores.has(name)) stores.set(name, new Map());
     const store = stores.get(name)!;
@@ -37,12 +36,11 @@ function makeCaches() {
       put: async (req: Request | string, res: Response) => {
         store.set(typeof req === 'string' ? req : req.url, res);
       },
-      add: async () => undefined,
-      delete: async () => true,
+      keys: async () => [...store.keys()].map((url) => new Request(url)),
     };
   };
   return {
-    api: { open, keys: async () => [...stores.keys()], match: async () => undefined, delete: async () => true },
+    api: { open, keys: async () => [...stores.keys()], match: async () => undefined, delete: async (name: string) => stores.delete(name) },
     stores,
   };
 }
@@ -52,10 +50,10 @@ function makeCaches() {
  *
  * `netFor` is the mock network: return a Response, or throw to be offline.
  */
-function boot(netFor: (url: string) => Promise<Response>) {
+function boot(netFor: (url: string) => Promise<Response>, existing?: Map<string, Map<string, Response>>) {
   const source = TEMPLATE.split('__VERSION__').join('9.9.9').split('__BASE__').join(BASE);
   const listeners = new Map<string, (e: unknown) => void>();
-  const { api: cacheApi, stores } = makeCaches();
+  const { api: cacheApi, stores } = makeCaches(existing);
 
   const self = {
     addEventListener: (type: string, fn: (e: unknown) => void) => listeners.set(type, fn),
@@ -95,6 +93,14 @@ async function ask(listeners: Map<string, (e: unknown) => void>, url: string): P
   });
   assert.ok(answered, 'the worker did not respond to a timetable request at all');
   return answered;
+}
+
+/** Fire `install` or `activate` and wait for it the way the browser does: a rejection means the
+ *  version is thrown away and the one before it stays. */
+async function lifecycle(listeners: Map<string, (e: unknown) => void>, type: 'install' | 'activate'): Promise<void> {
+  let work: Promise<unknown> | undefined;
+  listeners.get(type)!({ waitUntil: (p: Promise<unknown>) => (work = p) });
+  await work;
 }
 
 const json = (body: unknown, extra: Record<string, string> = {}) =>
@@ -182,4 +188,66 @@ test('THE WORKER STILL REFUSES TO TOUCH THE ADMIN PANEL', async () => {
     },
   });
   assert.equal(answered, false, 'an admin request must go straight to the network, uncached');
+});
+
+// ── opening the app at all with no signal ────────────────────────────────────
+
+const APP = `https://masjid.example${BASE}/api/app`;
+
+test('OFFLINE, THE BOOTSTRAP IS SERVED TOO, or the root waits for it for ever', async () => {
+  let online = true;
+  const { listeners } = boot(async () => {
+    if (!online) throw new TypeError('Failed to fetch');
+    return json({ data: { name: 'Masjid An-Noor' } });
+  });
+  await ask(listeners, APP);
+  online = false;
+
+  const res = await ask(listeners, APP);
+  assert.equal(((await res.json()) as { data: { name: string } }).data.name, 'Masjid An-Noor');
+});
+
+// ── moving to a new version ──────────────────────────────────────────────────
+
+const PAGE = '<script src="./assets/index-new.js"></script><link rel="stylesheet" href="assets/index-new.css">';
+
+test('AN UPDATE BRINGS ITS SCRIPTS WITH IT, so the next open works with no signal', async () => {
+  let online = true;
+  const { listeners } = boot(async (url) => {
+    if (!online) throw new TypeError('Failed to fetch');
+    return new Response(url.includes('/assets/') ? `body of ${url}` : PAGE);
+  });
+  await lifecycle(listeners, 'install');
+  await lifecycle(listeners, 'activate');
+  online = false;
+
+  for (const name of ['index-new.js', 'index-new.css']) {
+    const res = await ask(listeners, `https://masjid.example${BASE}/assets/${name}`);
+    assert.match(await res.text(), new RegExp(name), `${name} was not saved`);
+  }
+});
+
+test('an update that cannot be fetched whole does not install', async () => {
+  // Otherwise the old version's scripts are deleted and the new page points at files this phone
+  // does not have: a blank screen on the next open without signal.
+  const { listeners } = boot(async (url) => (url.endsWith('.css') ? new Response('', { status: 502 }) : new Response(PAGE)));
+  await assert.rejects(lifecycle(listeners, 'install'));
+});
+
+test('AN UPDATE KEEPS THE SAVED TIMETABLE, with the date it was saved on', async () => {
+  const existing = new Map([
+    ['omc-shell-9.9.8', new Map([['old', new Response('old')]])],
+    ['omc-data-9.9.8', new Map([[TIMETABLE, json({ data: { days: ['saved'] } }, { 'x-omc-cached-at': '1700000000000' })]])],
+    ['somebody-elses', new Map([['x', new Response('x')]])],
+  ]);
+  const { listeners, stores } = boot(async () => {
+    throw new TypeError('Failed to fetch');
+  }, existing);
+  await lifecycle(listeners, 'activate');
+
+  assert.deepEqual([...stores.keys()].sort(), ['omc-data-9.9.9', 'somebody-elses'], 'old versions go, other apps’ stay');
+  const res = await ask(listeners, TIMETABLE);
+  assert.equal(res.headers.get('x-omc-from-cache'), '1');
+  assert.equal(res.headers.get('x-omc-cached-at'), '1700000000000');
+  assert.deepEqual(((await res.json()) as { data: { days: string[] } }).data.days, ['saved']);
 });

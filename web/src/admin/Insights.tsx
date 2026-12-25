@@ -14,7 +14,8 @@
  *
  *  - It counts **browsers, roughly** — once a day each. A cleared cache counts twice, a shared
  *    phone counts once, and a musalli who never opens the app again is still in last month's
- *    figure. So the panel says "phones", never "people", and never puts a trend on two days.
+ *    figure. A phone opened on ten days is counted ten times, so the panel says "daily visits",
+ *    never "phones" or "people", and never puts a trend on two days.
  *  - The endpoint behind it is **public and unauthenticated**, like every page a musalli
  *    opens. Somebody who wanted to could inflate it. That is inherent and it is said out loud
  *    rather than left for an admin to work out when a number looks wrong.
@@ -86,8 +87,6 @@ export function Insights(): JSX.Element {
     void load();
   }, [load]);
 
-  const installed = data?.modes.find((m) => m.key === 'standalone')?.count ?? 0;
-
   return (
     <section className="glass panel">
       <div className="card-head">
@@ -113,45 +112,54 @@ export function Insights(): JSX.Element {
               Nothing counted yet. Once people start scanning the code on your noticeboard, this fills in.
             </p>
           ) : (
-            <>
-              <div className="stat">
-                <span className="stat__n">{data.total}</span>
-                <span className="stat__label">
-                  {data.total === 1 ? 'phone opened it' : 'phones opened it'} in the last {data.windowDays} days
-                </span>
-              </div>
-
-              {/* The number the poster was for. Given its own line because "how many actually
-                  installed it" is a different question from "how many looked", and it is the
-                  one that says whether the noticeboard is working. */}
-              <p className="card-body">
-                <Smartphone size={14} aria-hidden="true" style={{ verticalAlign: '-0.15em', marginInlineEnd: '0.3rem' }} />
-                <b>{installed}</b> of them opened it from their <b>home screen</b> rather than a browser.
-              </p>
-
-              <Bars title="Device" rows={data.devices.map((r) => ({ label: DEVICE_LABEL[r.key], count: r.count }))} total={data.total} />
-              <Bars title="Browser" rows={data.browsers.map((r) => ({ label: BROWSER_LABEL[r.key], count: r.count }))} total={data.total} />
-              <Bars title="How they open it" rows={data.modes.map((r) => ({ label: MODE_LABEL[r.key], count: r.count }))} total={data.total} />
-
-              {/* Only when it would actually mislead. Three days of counts read as a trend if
-                  nothing says they are three days. */}
-              {data.days < 7 && (
-                <Note>
-                  Only {data.days === 1 ? 'one day' : `${data.days} days`} of counting so far &mdash; give it a week
-                  before reading anything into the shape of it.
-                </Note>
-              )}
-
-              <p className="hint" style={{ marginBlockStart: '0.7rem' }}>
-                Counted once a day per browser, never per person. This app stores no name, no number and no address for
-                anyone who opens it &mdash; only these totals, and only for 90 days. Treat them as a guide rather than
-                an audit: the page is public, so the count is a count of openings, not of members.
-              </p>
-            </>
+            <Figures data={data} />
           )}
         </div>
       </div>
     </section>
+  );
+}
+
+/** The numbers themselves, apart from the fetching so a test can draw them. */
+export function Figures({ data }: { data: Breakdown }): JSX.Element {
+  const installed = data.modes.find((m) => m.key === 'standalone')?.count ?? 0;
+  return (
+    <>
+      <div className="stat">
+        <span className="stat__n">{data.total}</span>
+        <span className="stat__label">
+          {data.total === 1 ? 'daily visit' : 'daily visits'} in the last {data.windowDays} days
+        </span>
+      </div>
+
+      {/* The number the poster was for. Given its own line because opening it from a home
+          screen means somebody installed it, and that says whether the noticeboard is
+          working. */}
+      <p className="card-body">
+        <Smartphone size={14} aria-hidden="true" style={{ verticalAlign: '-0.15em', marginInlineEnd: '0.3rem' }} />
+        <b>{installed}</b> of them {installed === 1 ? 'was' : 'were'} from a <b>home screen</b> rather
+        than a browser.
+      </p>
+
+      <Bars title="Device" rows={data.devices.map((r) => ({ label: DEVICE_LABEL[r.key], count: r.count }))} total={data.total} />
+      <Bars title="Browser" rows={data.browsers.map((r) => ({ label: BROWSER_LABEL[r.key], count: r.count }))} total={data.total} />
+      <Bars title="How they open it" rows={data.modes.map((r) => ({ label: MODE_LABEL[r.key], count: r.count }))} total={data.total} />
+
+      {/* Only when it would actually mislead. Three days of counts read as a trend if
+          nothing says they are three days. */}
+      {data.days < 7 && (
+        <Note>
+          Only {data.days === 1 ? 'one day' : `${data.days} days`} of counting so far &mdash; give it a week
+          before reading anything into the shape of it.
+        </Note>
+      )}
+
+      <p className="hint" style={{ marginBlockStart: '0.7rem' }}>
+        Each phone counts at most once a day, so one that opens it every day for a week is seven visits. This app stores
+        no name, no number and no address for anyone who opens it &mdash; only these totals, and only for 90 days. Treat
+        them as a guide rather than an audit: the page is public, so these are visits, not members.
+      </p>
+    </>
   );
 }
 

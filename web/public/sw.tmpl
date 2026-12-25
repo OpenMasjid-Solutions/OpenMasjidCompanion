@@ -42,22 +42,55 @@ const ASSET_CACHE = 'omc-assets-' + VERSION;
 const DATA_CACHE = 'omc-data-' + VERSION;
 const OURS = /^omc-(shell|assets|data)-/;
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(SHELL_CACHE)
-      .then((c) => c.add(new Request(SHELL, { cache: 'reload' })))
-      // A failed precache must not leave a broken worker installed. The runtime handlers below
-      // populate the cache on the first successful load anyway.
-      .catch(() => undefined),
+/**
+ * The page AND the scripts and styles it names, or nothing.
+ *
+ * The shell alone is a blank page: its scripts have new names in every build, so a phone that
+ * updated and was next opened with no signal had HTML pointing at files it had never fetched. If
+ * any of it cannot be had, this rejects and the install fails — the previous version stays in
+ * charge with its own complete copy, and the browser tries again on a later visit.
+ */
+async function precache() {
+  const res = await fetch(SHELL, { cache: 'reload' });
+  if (!res.ok) throw new Error('the page could not be fetched');
+  const html = await res.clone().text();
+  const names = new Set(Array.from(html.matchAll(/["'](?:\.\/)?(assets\/[^"']+)["']/g), (m) => m[1]));
+  const assets = await caches.open(ASSET_CACHE);
+  await Promise.all(
+    Array.from(names, async (name) => {
+      const url = self.location.origin + BASE + '/' + name;
+      const asset = await fetch(url);
+      if (!asset.ok) throw new Error('a part of the page could not be fetched');
+      await assets.put(url, asset);
+    }),
   );
+  await (await caches.open(SHELL_CACHE)).put(SHELL, res);
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precache());
 });
+
+/** Bring the saved timetable across from the version being replaced. It is the masjid's data, not
+ *  part of a build, and dropping it left a phone with no times until its next good signal. It
+ *  keeps the date it was saved on, so the page still says how old it is. */
+async function carryOver(names) {
+  const to = await caches.open(DATA_CACHE);
+  for (const name of names) {
+    const from = await caches.open(name);
+    for (const request of await from.keys()) {
+      if (!(await to.match(request))) await to.put(request, await from.match(request));
+    }
+  }
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
-      await Promise.all(names.filter((n) => OURS.test(n) && !n.endsWith(VERSION)).map((n) => caches.delete(n)));
+      const old = (await caches.keys()).filter((n) => OURS.test(n) && !n.endsWith('-' + VERSION));
+      // Best effort: a full phone must not stop the new version taking over.
+      await carryOver(old.filter((n) => n.startsWith('omc-data-'))).catch(() => undefined);
+      await Promise.all(old.map((n) => caches.delete(n)));
       // Take over open tabs now that the old caches are gone.
       await self.clients.claim();
     })(),
@@ -81,6 +114,12 @@ function isAdmin(url) {
 /** The public timetable: the one thing worth having offline. */
 function isTimetable(url) {
   return url.pathname === BASE + '/api/public/timetable';
+}
+
+/** What every page asks for first: the masjid's name, whether this is the tunnel, how to reach
+ *  them. Without it the root cannot decide what to draw, so offline it has to come from here. */
+function isBootstrap(url) {
+  return url.pathname === BASE + '/api/app';
 }
 
 /** The appeals. Worth caching for the same reason as the times — the page should never be half
@@ -193,8 +232,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // The one payload where being out of date is dangerous rather than untidy.
-  if (isTimetable(url)) {
+  // The timetable is the one payload where being out of date is dangerous rather than untidy. The
+  // bootstrap shares its policy because the admin can change what is in it at any moment.
+  if (isTimetable(url) || isBootstrap(url)) {
     event.respondWith(networkFirst(request, DATA_CACHE, 3500));
     return;
   }

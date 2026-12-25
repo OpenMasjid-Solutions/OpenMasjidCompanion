@@ -39,15 +39,15 @@ description: |
   - **Your appeals, in the app** — paste the share link of any appeal from
     **OpenMasjid Donations** and it appears as a tile with its progress. Tapping
     **Donate** opens your Donations page to give; this app never handles money.
-  - **Your contact details** at the top of Settings — phone, email, address, website
+  - **Your contact details** under your prayer times — phone, email, address, website
     and links to WhatsApp, Instagram, Facebook, X, YouTube or Telegram. Fill in as
     much or as little as you like; anything blank is simply not shown.
   - **A QR code and a printable poster.** The code points at a page that walks people
     through installing it, and that page knows which phone and browser is reading it
     — including what to do when *Add to Home Screen* is missing from an iPhone's
-    Share sheet. The admin panel then tells you how many phones opened the app and
-    how many kept it on their home screen, which is how you know the poster worked.
-    It counts phones, never people, and forgets after 90 days.
+    Share sheet. The admin panel then shows how many visits the app gets, and how
+    many came from a home screen, which is how you know the poster worked. A phone
+    counts once a day, nobody is identified, and it forgets after 90 days.
 
   **Before it can reach a phone, turn on Remote access.** This app is only useful
   over the internet — a QR code pointing at an address inside your building works
@@ -103,10 +103,10 @@ fabric:
 alerts:
   - id: timetable-unavailable
     label: Prayer times source unavailable
-    description: The Companion app hasn't been able to read the timetable from OpenMasjid Display for several hours, so phones are showing the last times it managed to fetch. Usually this means Display was updated, stopped, or had its timetable deleted. Raised once per outage, not once per failure.
+    description: Prayer times haven't come through from OpenMasjid Display for several hours, so phones show the last ones received. Check that Display is running and its timetable still exists.
   - id: push-failing
     label: Prayer notifications failing
-    description: Prayer reminders are being rejected in bulk by the phones' push services — not one dead handset, but most of them. Nobody is getting reminders until it is looked at.
+    description: Most prayer reminders are being rejected by the phones' push services, not just one dead handset. Musallis may get no reminders until it is looked at.
   - id: test
     label: Test alert
     description: A test you trigger from the app (Settings → "Send me a test alert") to confirm OpenMasjidOS is reaching you by email or webhook.

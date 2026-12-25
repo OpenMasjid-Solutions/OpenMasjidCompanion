@@ -106,6 +106,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
             <h2 className="section-title">Prayer timetable</h2>
             {status.id && !status.problem && <span className="badge badge--ok">Connected</span>}
             {status.problem && <span className="badge badge--warn">Needs attention</span>}
+            {!status.id && !status.problem && <span className="badge badge--warn">Needed</span>}
           </div>
 
           <p className="card-body">
@@ -117,6 +118,13 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
               beats re-deriving one from a code that would drift out of step with it. */}
           {status.problem && (
             <Note tone="warn">{status.problem.message}</Note>
+          )}
+
+          {/* Only when there is something to tap: with nothing to choose from, the notes below say so. */}
+          {!status.id && list?.ok && list.timetables.length > 0 && (
+            <Note tone="warn">
+              No timetable chosen yet, so the app has no prayer times to show. Tap your masjid&rsquo;s timetable below.
+            </Note>
           )}
 
           {!list && !error && <p className="card-body"><span className="spinner" /></p>}

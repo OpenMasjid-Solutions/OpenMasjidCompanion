@@ -9,16 +9,15 @@
  * — and the admin panel is used by one person, at a desk, a handful of times. Letting the panel
  * into the first load would make every musalli pay for it.
  *
- * The screens it will hold — Timetable, Donations, Notifications, Share, Settings — arrive with
- * the features they configure. What is here is the setup checklist, and the first item on it is
- * real: everything this app does depends on being reachable from outside the building.
+ * One page of cards, in the order a volunteer sets them up. The first is reaching the app from
+ * outside the building, because everything else depends on it.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { BellRing, CalendarClock } from 'lucide-react';
 import { api } from '../api';
 import { stripBase, withBase } from '../base';
 import { navigate } from '../App';
-import { BrandMark, Note } from '../ui';
+import { BrandMark } from '../ui';
 import type { AppInfo } from '../api';
 import { useSession } from './session';
 import { Auth } from './Auth';
@@ -40,7 +39,7 @@ interface AdminStatus {
 }
 
 export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
-  const { state, error, reload } = useSession();
+  const { state, error, expired, reload } = useSession();
   const [reloading, setReloading] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -68,9 +67,11 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
 
   // ── The state of everything this app depends on ────────────────────────────
   const [status, setStatus] = useState<AdminStatus | null>(null);
+  const [statusError, setStatusError] = useState('');
   const loadStatus = useCallback(async () => {
     const r = await api.get<AdminStatus>('/api/admin/status');
     if (r.ok) setStatus(r.data);
+    setStatusError(r.ok ? '' : r.error);
   }, []);
   useEffect(() => {
     if (signedIn) void loadStatus();
@@ -128,90 +129,125 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
 
   return (
     <>
+      {expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
       <Topbar>
         <AccountMenu username={session.username} version={version} onSignedOut={refresh} />
       </Topbar>
-
-      <main className="admin">
-        <div className="page-head">
-          <h1 className="page-title">Set up your app</h1>
-          <p className="page-sub">
-            {session.username ? `Signed in as ${session.username}.` : 'Signed in.'} Here&rsquo;s what still needs doing before
-            anyone can use this on their phone.
-          </p>
-        </div>
-
-        <div className="stack">
-          {/* The one live step. Until this is done the rest cannot work, so it goes first and
-              says why rather than sitting in a list of equals. */}
-          {remote ? (
-            <RemoteAccess status={remote} onChanged={loadStatus} />
-          ) : (
-            <section className="glass panel">
-              <span className="spinner" />
-            </section>
-          )}
-
-          {/* Live once the app is embedded. Standalone there is no Display to read from, so
-              the honest thing is to say what it would do rather than show a picker that cannot
-              be filled. */}
-          {status?.timetable && remote?.configured ? (
-            <TimetablePicker status={status.timetable} onChanged={loadStatus} />
-          ) : (
-            <Todo
-              icon={<CalendarClock size={18} aria-hidden="true" />}
-              title="Choose your prayer timetable"
-              body="Companion reads your times from OpenMasjid Display, so the times on a phone are the same ones on the wall."
-            />
-          )}
-          {/* Only for a Display too old to say how it calculates (before 0.73). A newer one is
-              the single place the method is set, and the Near me tab follows it. */}
-          {status && !status.timetable?.calcFromDisplay && <CalcForm />}
-          <Appeals onChanged={loadStatus} />
-
-          {/* After the appeals and before the app's own appearance: it is masjid information
-              rather than app configuration, and it belongs with the other things a volunteer
-              knows off the top of their head. */}
-          <ContactForm />
-          {status?.pwa && <Appearance status={status.pwa} onChanged={loadStatus} />}
-
-          {/* After the PWA card on purpose: reminders need the app on a phone, and the card
-              above is where the admin is thinking about that. */}
-          <Notifications />
-
-          {/* After Share, deliberately. It is the answer to "did the poster work?", and it
-              reads as that question only when it sits under the poster. */}
-          {remote?.enabled && <Insights />}
-
-          {remote && (
-            <Share
-              publicUrl={remote.publicUrl}
-              enabled={remote.enabled}
-              masjidName={status?.timetable.masjidName ?? ''}
-              onPoster={() => navigate('/admin/poster')}
-            />
-          )}
-        </div>
-
-        {remote?.configured && <AlertCheck />}
-
-        <div style={{ marginBlockStart: '1.25rem' }}>
-          <Note>
-            This is an early build. Each step above arrives in its own update &mdash; check{' '}
-            <b>What&rsquo;s new</b> in the account menu to see what a build actually does.
-          </Note>
-        </div>
-      </main>
+      <Panel username={session.username} status={status} statusError={statusError} loadStatus={loadStatus} />
     </>
   );
 }
 
-function Topbar({ children }: { children?: React.ReactNode }): JSX.Element {
+/**
+ * The sign-in from the dashboard lasts an hour, and people leave this page open for longer.
+ *
+ * A banner rather than the sign-in screen, because swapping the panel out would throw away
+ * whatever they had typed. For somebody still signed in to OpenMasjidOS the button is all it
+ * takes; for anyone else it leads to the sign-in screen.
+ */
+export function SignedOut({ onSignIn, busy, error }: { onSignIn: () => void; busy: boolean; error: string }): JSX.Element {
+  return (
+    <div className="update" role="alert">
+      <span className="update__text">
+        {error || 'Your sign-in has timed out, so your last change wasn’t saved. Sign in again, then repeat it.'}
+      </span>
+      <button className="btn btn--primary update__go" onClick={onSignIn} disabled={busy}>
+        {busy ? <span className="spinner" /> : 'Sign in again'}
+      </button>
+    </div>
+  );
+}
+
+/** Everything under the top bar. Takes its data as props so a test can draw it without a server. */
+export function Panel({
+  username,
+  status,
+  statusError,
+  loadStatus,
+}: {
+  username: string | undefined;
+  status: AdminStatus | null;
+  statusError: string;
+  loadStatus: () => Promise<void>;
+}): JSX.Element {
+  const remote = status?.remote;
+  const ready = !!remote?.enabled && !!status?.timetable.id;
+
+  return (
+    <main className="admin">
+      <div className="page-head">
+        <h1 className="page-title">{ready ? 'Your app' : 'Set up your app'}</h1>
+        <p className="page-sub">
+          {username ? `Signed in as ${username}.` : 'Signed in.'}{' '}
+          {ready
+            ? 'It’s ready to use. Change anything below whenever you need to.'
+            : status
+              ? 'Here’s what still needs doing before anyone can use this on their phone.'
+              : ''}
+        </p>
+      </div>
+
+      <div className="stack">
+        {/* The one live step. Until this is done the rest cannot work, so it goes first and
+            says why rather than sitting in a list of equals. */}
+        {remote ? (
+          <RemoteAccess status={remote} onChanged={loadStatus} />
+        ) : statusError ? (
+          <StatusFailed error={statusError} onRetry={loadStatus} />
+        ) : (
+          <section className="glass panel">
+            <span className="spinner" />
+          </section>
+        )}
+
+        {/* Standalone there is no Display to read from, so the honest thing is to say what is
+            missing rather than show a picker that cannot be filled. */}
+        {status &&
+          (status.remote.configured ? (
+            <TimetablePicker status={status.timetable} onChanged={loadStatus} />
+          ) : (
+            <NoDisplay />
+          ))}
+        {/* Only for a Display too old to say how it calculates (before 0.73). A newer one is
+            the single place the method is set, and the Near me tab follows it. */}
+        {status && !status.timetable?.calcFromDisplay && <CalcForm />}
+        <Appeals onChanged={loadStatus} />
+
+        {/* After the appeals and before the app's own appearance: it is masjid information
+            rather than app configuration, and it belongs with the other things a volunteer
+            knows off the top of their head. */}
+        <ContactForm />
+        {status?.pwa && <Appearance status={status.pwa} onChanged={loadStatus} />}
+
+        {/* After the PWA card on purpose: reminders need the app on a phone, and the card
+            above is where the admin is thinking about that. */}
+        <Notifications />
+
+        {remote && (
+          <Share
+            publicUrl={remote.publicUrl}
+            enabled={remote.enabled}
+            masjidName={status?.timetable.masjidName ?? ''}
+            onPoster={() => navigate('/admin/poster')}
+          />
+        )}
+
+        {/* After Share, deliberately. It is the answer to "did the poster work?", and it
+            reads as that question only when it sits under the poster. */}
+        {remote?.enabled && <Insights />}
+      </div>
+
+      {remote?.configured && <AlertCheck />}
+    </main>
+  );
+}
+
+export function Topbar({ children }: { children?: React.ReactNode }): JSX.Element {
   return (
     <header className="topbar">
       <a className="brand" href={withBase('/')}>
         <BrandMark />
-        <b>Companion</b>
+        <b>OpenMasjid Companion</b>
       </a>
       <span className="spacer" />
       {children}
@@ -276,17 +312,45 @@ function AlertCheck(): JSX.Element {
   );
 }
 
-function Todo({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }): JSX.Element {
+/** The status could not be read. Without it the panel cannot say what is set up, so it says that
+ *  rather than spinning for ever. */
+function StatusFailed({ error, onRetry }: { error: string; onRetry: () => Promise<void> }): JSX.Element {
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="glass panel" role="alert">
+      <h2 className="section-title">Couldn&rsquo;t check your setup</h2>
+      <p className="card-body">{error}</p>
+      <div className="card-actions">
+        <button
+          className="btn"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onRetry();
+            setBusy(false);
+          }}
+        >
+          {busy ? <span className="spinner" /> : 'Try again'}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function NoDisplay(): JSX.Element {
   return (
     <section className="glass panel">
       <div className="card-head">
-        <span className="panel-ico">{icon}</span>
+        <span className="panel-ico">
+          <CalendarClock size={18} aria-hidden="true" />
+        </span>
         <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">{title}</h2>
-            <span className="badge">Coming soon</span>
-          </div>
-          <p className="card-body">{body}</p>
+          <h2 className="section-title">Prayer timetable</h2>
+          <p className="card-body">
+            Your prayer times come from OpenMasjid Display, through OpenMasjidOS. This copy of the app isn&rsquo;t
+            running under OpenMasjidOS, so there is no timetable for it to read. Install it from the OpenMasjidOS app
+            store to connect the two.
+          </p>
         </div>
       </div>
     </section>

@@ -30,6 +30,9 @@ export type Result<T> = { ok: true; data: T; meta: FeedMeta } | { ok: false; err
 
 const GENERIC = 'Something went wrong. Please try again.';
 
+/** Fired when the admin's sign-in has run out under an open panel. `useSession` listens. */
+export const SIGNED_OUT_EVENT = 'omc-signed-out';
+
 async function request<T>(pathname: string, init?: RequestInit): Promise<Result<T>> {
   try {
     const res = await fetch(withBase(pathname), {
@@ -39,6 +42,9 @@ async function request<T>(pathname: string, init?: RequestInit): Promise<Result<
       credentials: 'same-origin',
     });
     const body = (await res.json().catch(() => null)) as { data?: T; error?: string } | null;
+    // Every admin call answers 401 once the session is gone, and no screen could do anything about
+    // it but repeat "Please sign in." with nowhere to do so.
+    if (res.status === 401 && pathname.startsWith('/api/admin/')) window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
     if (!res.ok) return { ok: false, error: typeof body?.error === 'string' ? body.error : GENERIC };
     if (!body || body.data === undefined) return { ok: false, error: GENERIC };
     // Absent on every response that did not come through the worker — a direct hit on the

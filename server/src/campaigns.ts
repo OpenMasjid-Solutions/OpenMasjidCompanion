@@ -19,7 +19,7 @@
  *
  * THE POSTURE, matching fabric.ts, because operationally this is another app's output:
  *
- *  - `redirect: 'error'` and an AbortController on every call. It never throws.
+ *  - `redirect: 'error'` and a timeout on every call. It never throws.
  *  - A response-size cap, checked on the declared length AND on the real bytes.
  *  - Everything parsed with zod and re-emitted field by field. Nothing from this feed reaches a
  *    musalli's screen without having been named here first — an image URL that is not http(s)
@@ -27,6 +27,7 @@
  *  - Serve-stale-on-error per tile: a Donations restart must not empty the appeals section.
  */
 import { z } from 'zod';
+import { readBody } from './body';
 import { Cached, KEEP, type Load, loaded } from './cache';
 import { isPrivateHost } from './fabric';
 import { makeLog } from './logger';
@@ -255,7 +256,7 @@ export function problemDetail(p: Problem): string {
 
 /** Node wraps a network failure in a TypeError with the real errno on `cause`. */
 function classify(err: unknown, host: string): Problem {
-  if (err && typeof err === 'object' && (err as { name?: string }).name === 'AbortError') return { kind: 'timeout', host };
+  if (err && typeof err === 'object' && /^(Abort|Timeout)Error$/.test((err as { name?: string }).name ?? '')) return { kind: 'timeout', host };
   const cause = (err as { cause?: { code?: string } } | undefined)?.cause;
   const code = String(cause?.code ?? '');
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return { kind: 'dns', host };
@@ -299,20 +300,18 @@ async function getFollowing(start: string, adminTyped: boolean): Promise<{ ok: t
       }
     })();
 
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    // One deadline for the headers and the body together — see body.ts.
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
     let res: Response;
     try {
       res = await fetch(url, {
-        signal: ctrl.signal,
+        signal,
         // Manual, not 'follow': every hop is inspected before it is taken.
         redirect: 'manual',
         headers: { accept: 'application/json', 'user-agent': UA },
       });
     } catch (err) {
       return { ok: false, problem: classify(err, host) };
-    } finally {
-      clearTimeout(t);
     }
 
     if (res.status >= 300 && res.status < 400) {
@@ -346,11 +345,13 @@ async function getFollowing(start: string, adminTyped: boolean): Promise<{ ok: t
     if (res.status === 404 || res.status === 410) return { ok: true, res, text: '' }; // gone; body unread
     if (!res.ok) return { ok: false, problem: { kind: 'http', status: res.status } };
 
-    const declared = Number.parseInt(res.headers.get('content-length') ?? '', 10);
-    if (Number.isFinite(declared) && declared > MAX_BYTES) return { ok: false, problem: { kind: 'body' } };
-    const text = await res.text().catch(() => '');
-    if (text.length > MAX_BYTES) return { ok: false, problem: { kind: 'body' } };
-    return { ok: true, res, text };
+    try {
+      const body = await readBody(res, MAX_BYTES, signal);
+      if (!body) return { ok: false, problem: { kind: 'body' } };
+      return { ok: true, res, text: body.toString('utf8') };
+    } catch (err) {
+      return { ok: false, problem: classify(err, host) };
+    }
   }
   void adminTyped;
   return { ok: false, problem: { kind: 'redirect', to: 'too many redirects' } };

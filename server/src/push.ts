@@ -25,8 +25,12 @@
  * never logged and never sent to a browser — only the public half is.
  */
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import https from 'node:https';
+import type { LookupFunction } from 'node:net';
 import webpush, { type PushSubscription as WebPushSubscription } from 'web-push';
 import { z } from 'zod';
+import { isPrivateHost } from './fabric';
 import { makeLog } from './logger';
 import type { Store } from './store';
 
@@ -139,9 +143,26 @@ export const PrefsSchema = z.preprocess(carryForward, z.object({
 }));
 export type Prefs = z.infer<typeof PrefsSchema>;
 
+/**
+ * Could this be a real push service's address?
+ *
+ * The endpoint arrives from anybody who can open the public page, and this server later POSTs to
+ * it. Unchecked, that is a stranger choosing which machine on the masjid's own network we talk to.
+ * Every real push service is public https. A public NAME that resolves to a private address is
+ * caught at connect time instead — see `publicOnly`.
+ */
+export function isPushEndpoint(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && !u.username && !u.password && !isPrivateHost(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export const SubscribeSchema = z.object({
   subscription: z.object({
-    endpoint: z.string().url().max(1000),
+    endpoint: z.string().url().max(1000).refine(isPushEndpoint, 'not a push service address'),
     keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
   }),
   prefs: PrefsSchema,
@@ -261,6 +282,15 @@ export class Subscriptions {
     return out;
   }
 
+  /** Move the window on for phones that had nothing due — nearly all of them, on nearly every
+   *  tick — in one transaction rather than one write per phone. */
+  markIdle(ids: number[], through: number): void {
+    const stmt = this.store.db.prepare('UPDATE push_subs SET sent_through = ? WHERE id = ?');
+    this.store.db.transaction(() => {
+      for (const id of ids) stmt.run(through, id);
+    })();
+  }
+
   markSent(id: number, through: number, ok: boolean): void {
     this.store.db
       .prepare('UPDATE push_subs SET sent_through = ?, last_ok = CASE WHEN ? THEN ? ELSE last_ok END WHERE id = ?')
@@ -306,27 +336,86 @@ export interface Notification {
 }
 
 /**
+ * How long one push may take, start to finish.
+ *
+ * Push services answer in well under a second. The scheduler waits for every send before it can
+ * run again, so without a ceiling one address that accepts the connection and then says nothing
+ * silences the whole masjid until somebody restarts the app.
+ */
+export const SEND_TIMEOUT_MS = 10_000;
+
+/**
+ * A DNS lookup that refuses to answer with a private address.
+ *
+ * `isPushEndpoint` can only judge the name. A public name may still point at 192.168.1.1, and may
+ * start to after we stored it, so the check that counts is on the address being connected to.
+ */
+export function publicOnly(resolve: typeof dns.lookup = dns.lookup): LookupFunction {
+  return (hostname, options, callback) => {
+    resolve(hostname, { ...options, all: true }, (err, found) => {
+      if (err) return callback(err, '');
+      const bad = found.length === 0 || found.some((a) => isPrivateHost(a.address));
+      if (bad) return callback(new Error('the push address is not on the public internet'), '');
+      if (options.all) return callback(null, found);
+      return callback(null, found[0].address, found[0].family);
+    });
+  };
+}
+const lookup = publicOnly();
+
+/** POST it and report the status, within the deadline. The body is discarded unread: nothing in
+ *  it is used, and its size is up to whoever is on the other end. */
+function post(req: webpush.RequestDetails, timeoutMs: number, allowPrivate: boolean): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const out = https.request(
+      req.endpoint,
+      { method: req.method, headers: req.headers, signal: AbortSignal.timeout(timeoutMs), ...(allowPrivate ? {} : { lookup }) },
+      (res) => {
+        res.on('error', () => undefined); // the deadline passing mid-body; we have the status
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    out.on('error', reject);
+    out.end(req.body);
+  });
+}
+
+/**
  * Deliver one notification.
  *
  * **404 and 410 mean the subscription is dead** — the phone was wiped, the browser data
  * cleared, the app uninstalled — and the row is pruned immediately by the caller. Anything
  * else is a transient failure and the subscription is kept: a push service having a bad ten
- * minutes must not empty a masjid's subscriber list.
+ * minutes must not empty a masjid's subscriber list. An address that could never have been a push
+ * service — stored before sign-ups were checked — is 'gone' too, which clears it out.
+ *
+ * `web-push` signs and encrypts; the request itself is ours, because its own has no overall
+ * deadline and keeps whatever the other end sends back. `opts` is for tests, whose push service is
+ * necessarily on this machine.
  */
-export async function sendOne(vapid: Vapid, row: Pick<Row, 'endpoint' | 'p256dh' | 'auth'>, payload: Notification, subject: string): Promise<SendOutcome> {
+export async function sendOne(
+  vapid: Vapid,
+  row: Pick<Row, 'endpoint' | 'p256dh' | 'auth'>,
+  payload: Notification,
+  subject: string,
+  opts: { timeoutMs?: number; allowPrivate?: boolean } = {},
+): Promise<SendOutcome> {
+  if (!opts.allowPrivate && !isPushEndpoint(row.endpoint)) return 'gone';
   const sub: WebPushSubscription = { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
   try {
-    await webpush.sendNotification(sub, JSON.stringify(payload), {
+    const req = webpush.generateRequestDetails(sub, JSON.stringify(payload), {
       vapidDetails: { subject, publicKey: vapid.publicKey, privateKey: vapid.privateKey },
       TTL: 600, // ten minutes: a prayer reminder that arrives late is worse than not at all
     });
-    return 'sent';
-  } catch (err) {
-    const status = (err as { statusCode?: number } | undefined)?.statusCode;
+    const status = await post(req, opts.timeoutMs ?? SEND_TIMEOUT_MS, !!opts.allowPrivate);
+    if (status >= 200 && status < 300) return 'sent';
     if (status === 404 || status === 410) return 'gone';
-    log.debug(`push to ${safeEndpoint(row.endpoint)} failed with ${status ?? 'no status'}`);
-    return 'failed';
+    log.debug(`push to ${safeEndpoint(row.endpoint)} failed with ${status}`);
+  } catch (err) {
+    log.debug(`push to ${safeEndpoint(row.endpoint)} failed: ${err instanceof Error ? err.name : 'unknown'}`);
   }
+  return 'failed';
 }
 
 /** How long the masjid must wait between announcements. Not a policy about how much a masjid

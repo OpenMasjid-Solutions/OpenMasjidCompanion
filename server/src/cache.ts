@@ -59,6 +59,8 @@ export class Cached<T> {
   private attemptedAt = 0;
   private lastOk = true;
   private inflight: Promise<Entry<T>> | null = null;
+  /** Bumped by `clear`, so a load that began before it cannot write its answer after it. */
+  private generation = 0;
 
   /**
    * @param loader  Fetches the value: `loaded(v)` on success, `KEEP` when unreachable. It is
@@ -81,9 +83,11 @@ export class Cached<T> {
     if (!this.isDue(now)) return this.entry(now);
     // One caller does the work; everyone arriving mid-flight awaits the same promise.
     if (!this.inflight) {
-      this.inflight = this.load(now).finally(() => {
-        this.inflight = null;
+      const load = this.load(now).finally(() => {
+        // Only our own: `clear` may already have let a newer load take this place.
+        if (this.inflight === load) this.inflight = null;
       });
+      this.inflight = load;
     }
     return this.inflight;
   }
@@ -123,6 +127,7 @@ export class Cached<T> {
     this.attemptedAt = 0;
     this.lastOk = true;
     this.inflight = null;
+    this.generation += 1;
   }
 
   private isDue(now: number): boolean {
@@ -132,7 +137,10 @@ export class Cached<T> {
 
   private async load(now: number): Promise<Entry<T>> {
     // A loader is not supposed to throw, but one that does must not take a request with it.
+    const generation = this.generation;
     const result = await this.loader(now).catch((): Load<T> => KEEP);
+    // Cleared while we were away: this answer is about something nobody is asking for any more.
+    if (generation !== this.generation) return this.entry(now);
     this.attemptedAt = now;
     if (!result.ok) {
       this.lastOk = false;

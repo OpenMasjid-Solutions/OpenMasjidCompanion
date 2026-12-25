@@ -20,6 +20,7 @@
  * as a cache key and never logged, never written to the volume.
  */
 import { z } from 'zod';
+import { readJson } from './body';
 import type { Store } from './store';
 
 /** Must match `METHODS` in web/src/calc.ts — place.test.ts reads that file and checks. */
@@ -93,18 +94,14 @@ export function makePlaceLookup(userAgent: string, endpoint = 'https://nominatim
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     last = Date.now();
     try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 5000);
+      const signal = AbortSignal.timeout(5000);
       const res = await fetch(`${endpoint}?format=jsonv2&zoom=10&accept-language=en&lat=${lat}&lon=${lon}`, {
         headers: { 'user-agent': userAgent, accept: 'application/json' },
-        signal: ctrl.signal,
+        signal,
         redirect: 'error',
       });
-      clearTimeout(t);
       if (!res.ok) return { name: '', country: '' };
-      const text = await res.text();
-      if (text.length > 64 * 1024) return { name: '', country: '' };
-      return placeFromNominatim(JSON.parse(text));
+      return placeFromNominatim(await readJson(res, 64 * 1024, signal));
     } catch {
       // Never throws: no name is an ordinary answer, and the times do not depend on it.
       return { name: '', country: '' };

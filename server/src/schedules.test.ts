@@ -254,3 +254,24 @@ test('whitespace is collapsed on the way in, like an immediate announcement', ()
   assert.equal(added.schedule.text, 'Jumuʿah is at 11:00');
   store.close();
 });
+
+// ── One-offs are not limited to the coming week ──────────────────────────────
+
+test('A ONE-OFF MONTHS AWAY STILL HAS A NEXT TIME, and fires on it', () => {
+  // The panel said "Nothing more to send" about a notice that was going to be sent.
+  const now = Date.parse('2026-08-24T12:00:00Z');
+  const s = once('2026-12-20', '09:00', now);
+  const at = Date.parse('2026-12-20T14:00:00Z'); // EST by then, though it was set in EDT
+  assert.equal(nextRun(s, now, NY), at);
+  assert.equal(dueAction(s, now, NY), null);
+  assert.deepEqual(dueAction(s, at + 60_000, NY), { action: 'send', at });
+  assert.equal(nextRun(s, at, NY), null, 'and nothing after it');
+  assert.equal(previousRun(s, at + 30 * 86_400_000, NY), at);
+});
+
+test('a blank message and a day that does not exist are refused', () => {
+  const ok = { text: 'x', repeat: 'once', time: '11:00', date: '2026-02-28' };
+  assert.equal(NewScheduleSchema.safeParse(ok).success, true);
+  assert.equal(NewScheduleSchema.safeParse({ ...ok, text: ' \n\t ' }).success, false);
+  assert.equal(NewScheduleSchema.safeParse({ ...ok, date: '2026-02-31' }).success, false);
+});

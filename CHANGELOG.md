@@ -26,6 +26,23 @@ only what a masjid would actually notice. A released section is never rewritten.
 - **Choose which tab the app opens on.** Settings → *Start on*: Near me (the default) or My Masjid.
 - On the masjid's own wifi (no internet link) nothing changes: the masjid's times are still the
   first screen.
+- **The app opens with no signal again.** Without a connection the first screen could wait for ever;
+  it now shows your masjid's saved times. Updating the app no longer throws those saved times away,
+  and an update that could not download completely is left for later instead of opening blank.
+- **Reminders keep going when one phone's push service does not answer.** A single dead address
+  could hold up every reminder and announcement until the app was restarted. Reminders also go out
+  much faster when hundreds of phones have signed up.
+- **Security:** a reminder sign-up can no longer point this app at a device on your own network, and
+  answers from other apps are limited in size and time.
+- **Choosing a different timetable sticks,** even if the old one was still loading.
+- **Announcements:** a one-off more than about a week ahead is sent on its date instead of showing
+  "Nothing more to send", and a time that has already passed, or an empty message, is refused.
+- **Alerts reach you.** "Prayer notifications failing" is raised once per problem, and an alert is
+  tried again when OpenMasjidOS could not be reached.
+- **The admin panel is clearer.** When your sign-in times out it says so and gives you a
+  button to sign in again. A timetable that has not been chosen is marked *Needed*, a failed setup
+  check offers *Try again*, and "Who's using it" now says daily visits, which is what it counts.
+- An appeal link on a public website whose name begins with "fc" or "fd" is accepted.
 
 ## 0.3.0
 

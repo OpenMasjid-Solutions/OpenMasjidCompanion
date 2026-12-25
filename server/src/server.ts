@@ -903,7 +903,12 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     if (!parsed.success) {
       return reply.code(400).send({ error: 'That announcement could not be scheduled. Please check the message, the time and the days.' });
     }
-    if (!timetable.peek().feed?.timezone) return { data: { refused: 'no-timezone' as const } };
+    const timezone = timetable.peek().feed?.timezone;
+    if (!timezone) return { data: { refused: 'no-timezone' as const } };
+    // It would be listed as armed and never go out, which is worse than being told now.
+    if (parsed.data.repeat === 'once' && nextRun(parsed.data, Date.now(), timezone) === null) {
+      return { data: { refused: 'past' as const } };
+    }
     const added = schedules.add(parsed.data);
     if (!added.ok) return { data: { refused: 'full' as const } };
     return { data: { refused: '' as const, schedule: added.schedule } };
