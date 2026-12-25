@@ -46,6 +46,9 @@ only what a masjid would actually notice. A released section is never rewritten.
   OpenMasjidOS: a short list of sections (prayer times, announcements, appeals, poster, and Advanced
   for what you rarely need) instead of one long page, with shorter wording and light-mode text that
   is easier to read.
+- **Choosing your timetable is easier to spot.** Each timetable now has a *Choose* button, and the
+  one in use says *Selected*. The social and group links in *Contact details* are folded away until
+  you use them, and the page says when everything is set up.
 - **The admin panel is clearer.** When your sign-in times out it says so and gives you a
   button to sign in again. A timetable that has not been chosen is marked *Needed*, a failed setup
   check offers *Try again*, and "Who's using it" now says daily visits, which is what it counts.

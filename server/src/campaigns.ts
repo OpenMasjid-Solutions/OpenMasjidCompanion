@@ -250,7 +250,7 @@ export function problemDetail(p: Problem): string {
     case 'http':
       return `HTTP ${p.status}`;
     case 'body':
-      return 'the reply was not a campaign';
+      return 'the reply was not an appeal';
   }
 }
 

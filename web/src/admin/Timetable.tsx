@@ -15,7 +15,7 @@
  * screen it belongs on; it is never shown to a musalli.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Check, RefreshCw } from 'lucide-react';
+import { Check, Circle, CircleCheck, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
@@ -102,7 +102,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
       {/* Only when there is something to tap: with nothing to choose from, the notes below say so. */}
       {!status.id && list?.ok && list.timetables.length > 0 && (
         <Note tone="warn">
-          No timetable chosen yet, so the app has no prayer times to show. Tap your masjid&rsquo;s timetable below.
+          No timetable chosen yet, so the app has no prayer times to show. Press Choose on your masjid&rsquo;s timetable.
         </Note>
       )}
 
@@ -126,8 +126,17 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
                   disabled={!!busy}
                   aria-pressed={chosen}
                 >
+                  {chosen ? <CircleCheck size={20} aria-hidden="true" /> : <Circle size={20} aria-hidden="true" />}
                   <span className="picker__name">{t.name || t.id}</span>
-                  {busy === t.id ? <span className="spinner" /> : chosen ? <Check size={17} aria-hidden="true" /> : null}
+                  {busy === t.id ? (
+                    <span className="spinner" />
+                  ) : chosen ? (
+                    <span className="badge badge--ok picker__state">
+                      <Check size={13} aria-hidden="true" /> Selected
+                    </span>
+                  ) : (
+                    <span className="picker__choose">Choose</span>
+                  )}
                 </button>
               </li>
             );

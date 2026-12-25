@@ -252,7 +252,6 @@ h1, h2, h3, p { margin: 0; }
 .page-title { font-family: var(--font-display); font-size: 1.9rem; font-weight: 600; letter-spacing: -0.02em; color: var(--ink-scene); text-shadow: var(--text-shadow-scene); }
 .page-sub { color: var(--ink-scene-muted); margin-block-start: 0.3rem; font-size: 0.94rem; line-height: 1.55; text-shadow: var(--text-shadow-scene); }
 .section-title { font-family: var(--font-display); font-size: 1.1rem; font-weight: 600; }
-.sub-title { font-size: 0.95rem; font-weight: 600; margin-block: 0.4rem 0.6rem; }
 
 .topclock { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.12; text-shadow: var(--text-shadow-scene); }
 .topclock-time { font-weight: 700; font-size: 0.95rem; color: var(--ink-scene); }
@@ -824,17 +823,27 @@ h1, h2, h3, p { margin: 0; }
 /* ── The timetable picker (admin) ───────────────────────────────────────────── */
 .picker { list-style: none; margin: 0.8rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .picker__item {
-  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
-  padding: 0.65rem 0.8rem; border-radius: var(--radius-button);
+  width: 100%; min-height: 3.25rem; display: flex; align-items: center; gap: 0.7rem;
+  padding: 0.5rem 0.8rem; border-radius: var(--radius-button);
   background: var(--glass-bg-inset); border: 1px solid var(--color-border);
   color: var(--color-ink); text-align: start;
+  transition: background-color var(--dur-micro) ease, border-color var(--dur-micro) ease;
 }
-.picker__item:hover:not(:disabled) { background: var(--color-surface-hover); }
+.picker__item > svg { flex: none; color: var(--color-ink-muted); }
+.picker__item:hover:not(:disabled) { background: var(--color-surface-hover); border-color: var(--color-primary); }
+.picker__item:hover:not(:disabled) > svg, .picker__item--on > svg { color: var(--color-primary); }
 .picker__item:disabled { opacity: 0.6; cursor: not-allowed; }
 /* The chosen one is outlined in the accent rather than filled: this is a list a volunteer
    scans, and one filled row in a stack of five reads as a warning. */
 .picker__item--on { border-color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); color: var(--color-primary); }
-.picker__name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.picker__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+/* Looks like the button it is part of: the whole row is what gets pressed. */
+.picker__choose {
+  flex: none; padding: 0.35rem 0.9rem; border-radius: var(--radius-button);
+  background: var(--color-btn); color: var(--color-on-primary); font-size: 0.85rem; font-weight: 600;
+}
+.picker__item:hover:not(:disabled) .picker__choose { background: var(--color-btn-hover); }
+.picker__state { display: inline-flex; align-items: center; gap: 0.25rem; }
 
 /* ── The install dialog (musalli) ────────────────────────────────────────────
  *
@@ -973,6 +982,9 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .update { animation: none; }
 }
+/* In the admin panel it takes its own space, so it never sits on the account menu or the sections. */
+.update--admin { position: sticky; }
+.update--admin ~ .admin .settings-nav { inset-block-start: 5rem; }
 
 /* ── The bottom tab bar (musalli) ────────────────────────────────────────────
  *
@@ -1845,7 +1857,7 @@ h1, h2, h3, p { margin: 0; }
    A native <details>, so it is keyboard-operable, announced, and findable by the browser's own
    in-page search, which is exactly how somebody looks for this. */
 .ob__more { margin-block-start: 0.9rem; }
-.ob__more > summary {
+:is(.ob__more, .disclosure) > summary {
   cursor: pointer;
   list-style: none;
   display: flex;
@@ -1859,10 +1871,10 @@ h1, h2, h3, p { margin: 0; }
   background: color-mix(in srgb, var(--ink-scene) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--ink-scene) 16%, transparent);
 }
-.ob__more > summary::-webkit-details-marker { display: none; }
+:is(.ob__more, .disclosure) > summary::-webkit-details-marker { display: none; }
 /* The marker is drawn rather than inherited so it can be a logical rotation — the default
    triangle points the wrong way in Arabic and cannot be told otherwise. */
-.ob__more > summary::before {
+:is(.ob__more, .disclosure) > summary::before {
   content: '';
   inline-size: 0.42rem;
   block-size: 0.42rem;
@@ -1872,11 +1884,16 @@ h1, h2, h3, p { margin: 0; }
   transform: rotate(-45deg);
   transition: transform 140ms ease;
 }
-.ob__more[open] > summary::before { transform: rotate(45deg); }
-.ob__more > summary:hover { background: color-mix(in srgb, var(--ink-scene) 14%, transparent); }
+:is(.ob__more, .disclosure)[open] > summary::before { transform: rotate(45deg); }
+:is(.ob__more, .disclosure) > summary:hover { background: color-mix(in srgb, var(--ink-scene) 14%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .ob__more > summary::before { transition: none; }
+  :is(.ob__more, .disclosure) > summary::before { transition: none; }
 }
+/* The same thing inside an admin card, which has its own ink. */
+.disclosure { margin-block-end: 0.9rem; }
+.disclosure > summary { min-height: 2.75rem; color: var(--color-ink); background: var(--glass-bg-inset); border-color: var(--color-border); }
+.disclosure > summary:hover { background: var(--color-surface-hover); }
+.disclosure > .form-grid { margin-block-start: 0.9rem; }
 
 /* The address in full. Wraps rather than overflowing: it is here to be read aloud or retyped
    when an in-app browser refuses the clipboard, so every character has to be on screen. */

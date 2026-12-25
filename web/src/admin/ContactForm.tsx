@@ -65,17 +65,23 @@ const LINKS: { id: Field; label: string; hint: string }[] = [
   { id: 'telegram', label: 'Telegram', hint: '' },
 ];
 
+/** The links are tucked away until the masjid has one, so a saved link is never hidden. */
+export const hasLinks = (contact: Partial<Contact>): boolean => LINKS.some((f) => !!contact[f.id]);
+
 export function ContactForm(): JSX.Element {
   const [form, setForm] = useState<Contact>(EMPTY);
   const [loaded, setLoaded] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState('');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     const r = await api.get<{ contact: Contact }>('/api/admin/contact');
-    if (r.ok) setForm({ ...EMPTY, ...r.data.contact });
-    else setError(r.error);
+    if (r.ok) {
+      setForm({ ...EMPTY, ...r.data.contact });
+      setLinksOpen(hasLinks(r.data.contact));
+    } else setError(r.error);
     setLoaded(true);
   }, []);
 
@@ -148,30 +154,31 @@ export function ContactForm(): JSX.Element {
             <p className="hint">A “Directions” button appears under it in the app.</p>
           </div>
 
-          <h3 className="sub-title">Links</h3>
-
-          <div className="form-grid">
-          {LINKS.map((f) => (
-            <div className="field" key={f.id}>
-              <label className="label" htmlFor={`contact-${f.id}`}>
-                {f.label}
-              </label>
-              {/* `type="text"` for the same reason as the website field above: the server
-                  accepts "instagram.com/masjid" and completes it, so a browser marking that
-                  invalid would be contradicting the app it is a form for. */}
-              <input
-                id={`contact-${f.id}`}
-                className="input"
-                type="text"
-                inputMode="url"
-                value={form[f.id]}
-                onChange={(e) => set(f.id, e.target.value)}
-                autoComplete="off"
-              />
-              {f.hint && <p className="hint">{f.hint}</p>}
+          <details className="disclosure" open={linksOpen} onToggle={(e) => setLinksOpen(e.currentTarget.open)}>
+            <summary>Social &amp; group links (optional)</summary>
+            <div className="form-grid">
+            {LINKS.map((f) => (
+              <div className="field" key={f.id}>
+                <label className="label" htmlFor={`contact-${f.id}`}>
+                  {f.label}
+                </label>
+                {/* `type="text"` for the same reason as the website field above: the server
+                    accepts "instagram.com/masjid" and completes it, so a browser marking that
+                    invalid would be contradicting the app it is a form for. */}
+                <input
+                  id={`contact-${f.id}`}
+                  className="input"
+                  type="text"
+                  inputMode="url"
+                  value={form[f.id]}
+                  onChange={(e) => set(f.id, e.target.value)}
+                  autoComplete="off"
+                />
+                {f.hint && <p className="hint">{f.hint}</p>}
+              </div>
+            ))}
             </div>
-          ))}
-          </div>
+          </details>
 
           {error && <p className="form-error">{error}</p>}
           {outcome && (

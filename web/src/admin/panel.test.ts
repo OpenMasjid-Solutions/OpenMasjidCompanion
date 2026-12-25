@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 (globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x' } };
 const { Panel, SignedOut, Topbar, sectionOf } = await import('./Admin');
+const { hasLinks } = await import('./ContactForm');
 const { Toggle } = await import('./Card');
 const { Figures } = await import('./Insights');
 
@@ -58,7 +59,14 @@ test('nothing on the panel claims to be unfinished', () => {
 });
 
 test('the heading stops asking for setup once setup is done', () => {
-  assert.match(draw(status()), />Settings</);
+  assert.match(draw(status()), />Your masjid’s app</);
+  assert.match(draw(status()), /Everything is set up/);
+  // Never while a card is asking for something, or before anything has been checked.
+  const broken = status();
+  broken.timetable.problem = { code: 'x', message: 'Display is not answering.', retryable: true };
+  for (const html of [draw(broken), draw(null), draw(status({ id: '' })), draw(status({ enabled: false }))]) {
+    assert.doesNotMatch(html, /Everything is set up/);
+  }
   assert.match(draw(status({ id: '' })), />Set up your app</);
   assert.match(draw(status({ enabled: false })), />Set up your app</);
 });
@@ -125,6 +133,11 @@ test('one section is open and marked, and the rest are kept on the page but hidd
 test('an address with no section, or one we do not know, opens the first', () => {
   assert.equal(sectionOf('/admin/advanced'), 'advanced');
   for (const path of ['/admin', '/admin/nothing', '/admin/share/x', '/']) assert.equal(sectionOf(path), 'times');
+});
+
+test('A SOCIAL LINK ALREADY SAVED OPENS THE LINKS, and the four main details do not', () => {
+  assert.equal(hasLinks({ phone: '1', email: 'a@b.c', website: 'https://m.org/', address: 'x' }), false);
+  for (const id of ['whatsapp', 'instagram', 'facebook', 'x', 'youtube', 'telegram']) assert.equal(hasLinks({ [id]: 'https://x.org/' }), true, id);
 });
 
 test('a switch says whether it is on', () => {

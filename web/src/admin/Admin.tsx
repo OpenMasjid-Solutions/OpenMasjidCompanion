@@ -161,7 +161,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
  */
 export function SignedOut({ onSignIn, busy, error }: { onSignIn: () => void; busy: boolean; error: string }): JSX.Element {
   return (
-    <div className="update" role="alert">
+    <div className="update update--admin" role="alert">
       <span className="update__text">
         {error || 'Your sign-in has timed out, so your last change wasn’t saved. Sign in again, then repeat it.'}
       </span>
@@ -184,15 +184,21 @@ export function Panel({
   statusError: string;
   loadStatus: () => Promise<void>;
 }): JSX.Element {
-  const ready = !!status?.remote.enabled && !!status.timetable.id;
+  const needed = !!status && !(status.remote.enabled && status.timetable.id);
+  // Only claims what has been checked: not while loading, and not while a card says "Needs attention".
+  const sub = needed
+    ? 'Start with the steps marked Needed.'
+    : !status
+      ? 'Your prayer times, announcements and poster.'
+      : status.timetable.problem
+        ? 'Your prayer timetable needs attention.'
+        : 'Everything is set up. Changes show the next time someone opens the app.';
 
   return (
     <main className="admin">
       <div className="page-head">
-        <h1 className="page-title">{status && !ready ? 'Set up your app' : 'Settings'}</h1>
-        <p className="page-sub">
-          {status && !ready ? 'Start with the steps marked Needed.' : 'Your prayer times, announcements and poster.'}
-        </p>
+        <h1 className="page-title">{needed ? 'Set up your app' : 'Your masjid’s app'}</h1>
+        <p className="page-sub">{sub}</p>
       </div>
 
       <div className="settings-layout">
