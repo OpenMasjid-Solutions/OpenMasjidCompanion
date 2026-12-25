@@ -25,7 +25,7 @@
  */
 import { makeLog } from './logger';
 import { raiseAlert } from './fabric';
-import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, NAMES, PRAYERS, type Notifiable, type Notification, type Prefs, type Subscriptions, type Vapid, safeEndpoint, sendOne, vapidSubject } from './push';
+import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, NAMES, PRAYERS, type Notifiable, type Notification, type Prefs, type Row, type SendOutcome, type Subscriptions, type Vapid, safeEndpoint, sendOne, vapidSubject } from './push';
 import { formatTimeIn, isHhmm, zonedTimeToEpoch } from './zoned';
 import { dueAction, type Schedules } from './schedules';
 import type { TimetableFeed } from './timetable';
@@ -67,6 +67,20 @@ export const JITTER_MS = 800;
  * which is what makes the 30-second tick and the five-minute grace window mean anything.
  */
 export const CONCURRENCY = 10;
+
+/**
+ * How long the phones we have never reached, or missed last time, may keep one run waiting.
+ *
+ * Anybody can sign up addresses that never answer, and each costs a full send timeout. Whoever is
+ * not reached in time is picked up by the next tick, inside `GRACE_MS`. An announcement has no next
+ * tick, so it gets longer: enough for a thousand real phones on the day the poster goes up.
+ */
+export const DOUBTFUL_MS = 20_000;
+export const DOUBTFUL_ANNOUNCE_MS = 120_000;
+
+/** A send that worked but took this long counts as a miss. Push services answer in well under a
+ *  second; an address that dawdles on purpose must not earn a place among those served first. */
+const SLOW_MS = 5_000;
 
 /**
  * Run `work` over `items` with at most `concurrency` in flight.
@@ -419,9 +433,6 @@ export class PushScheduler {
     // Rule 2: never reach further back than the grace window, however long we were away.
     const floor = now - GRACE_MS;
 
-    let attempted = 0;
-    let failed = 0;
-
     // Worked out first, so the fan-out below is pure sending. A subscription with nothing due
     // still has its window advanced, or it re-scans the same span for ever.
     const work: { row: (typeof rows)[number]; due: Due[] }[] = [];
@@ -434,7 +445,13 @@ export class PushScheduler {
     }
     this.subs.markIdle(idle, now);
 
-    await fanOut(work, CONCURRENCY, async ({ row, due }) => {
+    // Counted apart: anybody can sign up addresses that fail, and that must not raise an alert
+    // about the masjid's real phones. With no known phone tried, the rest are all there is.
+    const known = { attempted: 0, failed: 0 };
+    const doubtful = { attempted: 0, failed: 0 };
+
+    await this.byTrust(work, DOUBTFUL_MS, async ({ row, due }) => {
+      const tally = row.proven ? known : doubtful;
       // Rule 4, once per subscription rather than once per notification: the point is to
       // decorrelate phones from each other, not a phone from itself.
       await this.sleep(Math.floor(Math.random() * JITTER_MS));
@@ -442,16 +459,17 @@ export class PushScheduler {
       let ok = false;
       let dead = false;
       for (const d of due) {
-        attempted += 1;
-        const outcome = await this.send(this.vapid, row, notificationFor(d, feed, row.prefs.beforeIqamah, url), subject);
+        tally.attempted += 1;
+        const { outcome, prompt } = await this.deliver(row, notificationFor(d, feed, row.prefs.beforeIqamah, url), subject);
         if (outcome === 'sent') {
-          ok = true;
+          ok = prompt;
           result.sent += 1;
         } else if (outcome === 'gone') {
           dead = true;
           break;
         } else {
-          failed += 1;
+          ok = false;
+          tally.failed += 1;
           result.failed += 1;
         }
       }
@@ -465,11 +483,40 @@ export class PushScheduler {
         return;
       }
       this.subs.markSent(row.id, now, ok);
-      if (ok) this.lastSentAt = now;
     });
+    if (result.sent > 0) {
+      this.lastSentAt = now;
+      // Only while something is getting through: with the masjid's internet down, every address
+      // looks dead.
+      result.pruned += this.subs.pruneSilent(now);
+    }
 
+    const { attempted, failed } = known.attempted > 0 ? known : doubtful;
     await this.maybeAlert(attempted, failed, now);
     return result;
+  }
+
+  private async deliver(row: Row, payload: Notification, subject: string): Promise<{ outcome: SendOutcome; prompt: boolean }> {
+    const started = Date.now();
+    const outcome = await this.send(this.vapid, row, payload, subject);
+    return { outcome, prompt: Date.now() - started < SLOW_MS };
+  }
+
+  /** Everyone who answered last time, however many they are; then the rest, fewest misses first,
+   *  until `budgetMs` is spent. Returns how many were left untried. */
+  private async byTrust<T extends { row: Row }>(work: T[], budgetMs: number, send: (item: T) => Promise<void>): Promise<number> {
+    await fanOut(work.filter((w) => w.row.proven), CONCURRENCY, send);
+    const until = Date.now() + budgetMs;
+    let untried = 0;
+    await fanOut(
+      work.filter((w) => !w.row.proven).sort((a, b) => a.row.misses - b.row.misses),
+      CONCURRENCY,
+      async (w) => {
+        if (Date.now() < until) await send(w);
+        else untried += 1;
+      },
+    );
+    return untried;
   }
 
   /**
@@ -522,15 +569,19 @@ export class PushScheduler {
     // Concurrent, for the same reason as the tick — and here it is also what the admin is
     // waiting on: a sequential broadcast to a congregation's worth of phones would leave them
     // watching a spinner for minutes.
-    await fanOut(rows, CONCURRENCY, async (row) => {
+    const untried = await this.byTrust(rows.map((row) => ({ row })), DOUBTFUL_ANNOUNCE_MS, async ({ row }) => {
       await this.sleep(Math.floor(Math.random() * JITTER_MS));
-      const outcome = await this.send(this.vapid, row, payload, subject);
-      if (outcome === 'sent') result.sent += 1;
-      else if (outcome === 'gone') {
+      const { outcome, prompt } = await this.deliver(row, payload, subject);
+      if (outcome === 'gone') {
         this.subs.remove(row.endpoint);
         result.pruned += 1;
-      } else result.failed += 1;
+        return;
+      }
+      if (outcome === 'sent') result.sent += 1;
+      else result.failed += 1;
+      this.subs.markOutcome(row.id, now, outcome === 'sent' && prompt);
     });
+    result.failed += untried;
 
     // The TEXT is not logged. It is the masjid's message to its congregation, and a log is a
     // file somebody else may read; the counts are what an operator actually needs.

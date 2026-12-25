@@ -80,6 +80,21 @@ export const MAX_LEAD_MIN = 60;
  *  subscription would be a bug nobody could see. */
 export const MAX_SUBSCRIPTIONS = 5000;
 
+/**
+ * Of those, how many may be phones no notification has reached yet.
+ *
+ * Anybody holding the public link can sign up an address, so an address is only a claim until its
+ * push service has accepted something. A real phone stops counting here at its first reminder.
+ */
+export const MAX_UNPROVEN = 1000;
+
+/** Give up on an address after this many misses in a row — but only when it has ALSO been silent
+ *  for a day (never reached) or a month (reached before), so a push service having a bad evening
+ *  costs nobody their reminders. */
+export const PRUNE_MISSES = 5;
+const NEVER_REACHED_MS = 24 * 60 * 60_000;
+const NOT_REACHED_MS = 30 * 24 * 60 * 60_000;
+
 // ── What a phone sends us ────────────────────────────────────────────────────
 
 /**
@@ -178,6 +193,11 @@ export interface Row {
   /** ms epoch through which this subscription has already been sent everything it is due.
    *  The scheduler's whole idempotency rests on this one number. */
   sentThrough: number;
+  /** It answered last time. These are served first, so an address that has never answered, or has
+   *  stopped, can only ever keep others like itself waiting. */
+  proven: boolean;
+  /** Sends in a row that went unanswered. */
+  misses: number;
 }
 
 /**
@@ -209,9 +229,15 @@ export class Subscriptions {
         prefs        TEXT NOT NULL,
         created_at   INTEGER NOT NULL,
         sent_through INTEGER NOT NULL DEFAULT 0,
-        last_ok      INTEGER NOT NULL DEFAULT 0
+        last_ok      INTEGER NOT NULL DEFAULT 0,
+        misses       INTEGER NOT NULL DEFAULT 0
       );
     `);
+    // Added after 0.3.0; a table created before then does not have it.
+    const columns = this.store.db.pragma('table_info(push_subs)') as { name: string }[];
+    if (!columns.some((c) => c.name === 'misses')) {
+      this.store.db.exec('ALTER TABLE push_subs ADD COLUMN misses INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /**
@@ -225,8 +251,7 @@ export class Subscriptions {
    * immediately receive everything it "missed" since midnight.
    */
   put(body: SubscribeBody, now = Date.now()): { ok: true } | { ok: false; reason: 'full' } {
-    const existing = this.store.db.prepare('SELECT id FROM push_subs WHERE endpoint = ?').get(body.subscription.endpoint);
-    if (!existing && this.count() >= MAX_SUBSCRIPTIONS) return { ok: false, reason: 'full' };
+    if (!this.has(body.subscription.endpoint) && this.isFull() && !this.makeRoom()) return { ok: false, reason: 'full' };
 
     this.store.db
       .prepare(
@@ -242,6 +267,35 @@ export class Subscriptions {
         now,
       });
     return { ok: true };
+  }
+
+  has(endpoint: string): boolean {
+    return !!this.store.db.prepare('SELECT 1 FROM push_subs WHERE endpoint = ?').get(endpoint);
+  }
+
+  private isFull(): boolean {
+    const { n } = this.store.db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE last_ok = 0').get() as { n: number };
+    return n >= MAX_UNPROVEN || this.count() >= MAX_SUBSCRIPTIONS;
+  }
+
+  /** Drop the worst address that has been tried and has never once answered, so a flood of fakes
+   *  cannot hold the door shut on real phones for longer than one round of reminders. */
+  private makeRoom(): boolean {
+    return (
+      this.store.db
+        .prepare('DELETE FROM push_subs WHERE id = (SELECT id FROM push_subs WHERE last_ok = 0 AND misses > 0 ORDER BY misses DESC, id LIMIT 1)')
+        .run().changes > 0
+    );
+  }
+
+  /** Clear out addresses that have stopped answering. Returns how many. */
+  pruneSilent(now: number): number {
+    return this.store.db
+      .prepare(
+        `DELETE FROM push_subs WHERE misses >= @misses
+           AND ((last_ok = 0 AND created_at < @never) OR (last_ok > 0 AND last_ok < @lately))`,
+      )
+      .run({ misses: PRUNE_MISSES, never: now - NEVER_REACHED_MS, lately: now - NOT_REACHED_MS }).changes;
   }
 
   remove(endpoint: string): void {
@@ -263,13 +317,15 @@ export class Subscriptions {
   }
 
   all(): Row[] {
-    const rows = this.store.db.prepare('SELECT id, endpoint, p256dh, auth, prefs, sent_through FROM push_subs').all() as {
+    const rows = this.store.db.prepare('SELECT id, endpoint, p256dh, auth, prefs, sent_through, last_ok, misses FROM push_subs').all() as {
       id: number;
       endpoint: string;
       p256dh: string;
       auth: string;
       prefs: string;
       sent_through: number;
+      last_ok: number;
+      misses: number;
     }[];
     const out: Row[] = [];
     for (const r of rows) {
@@ -277,7 +333,7 @@ export class Subscriptions {
       // A row whose preferences no longer parse is skipped, not deleted: a build that
       // renamed a field should go quiet for that phone, not throw its subscription away.
       if (!parsed.success) continue;
-      out.push({ id: r.id, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, prefs: parsed.data, sentThrough: r.sent_through });
+      out.push({ id: r.id, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, prefs: parsed.data, sentThrough: r.sent_through, proven: r.last_ok > 0 && r.misses === 0, misses: r.misses });
     }
     return out;
   }
@@ -291,10 +347,17 @@ export class Subscriptions {
     })();
   }
 
-  markSent(id: number, through: number, ok: boolean): void {
+  /** Did it answer? Separate from the window below, because an announcement says something about
+   *  the phone and nothing about which prayer reminders it has had. */
+  markOutcome(id: number, at: number, ok: boolean): void {
     this.store.db
-      .prepare('UPDATE push_subs SET sent_through = ?, last_ok = CASE WHEN ? THEN ? ELSE last_ok END WHERE id = ?')
-      .run(through, ok ? 1 : 0, through, id);
+      .prepare(ok ? 'UPDATE push_subs SET misses = 0, last_ok = @at WHERE id = @id' : 'UPDATE push_subs SET misses = misses + 1 WHERE id = @id')
+      .run(ok ? { id, at } : { id });
+  }
+
+  markSent(id: number, through: number, ok: boolean): void {
+    this.store.db.prepare('UPDATE push_subs SET sent_through = ? WHERE id = ?').run(through, id);
+    this.markOutcome(id, through, ok);
   }
 }
 

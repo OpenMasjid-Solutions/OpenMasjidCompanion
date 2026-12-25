@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LoginLimiter, makeRateLimiter } from './rateLimit';
+import { LoginLimiter, dockerGateway, makeRateLimiter, visitorAddress } from './rateLimit';
 
 const PEER = '192.168.1.50';
 
@@ -148,4 +148,39 @@ test('the per-minute limiter bounds its own memory', () => {
   // No accessor on the closure, so assert the observable consequence instead: an old peer's
   // budget has been reclaimed rather than remembered for ever.
   assert.equal(ok('10.0.0.1', t0 + 120_000), true);
+});
+
+// ── Whose allowance a request spends ─────────────────────────────────────────
+
+test('A PROXY OF OURS IS BELIEVED ABOUT WHO IS VISITING; NOBODY ELSE IS', () => {
+  const GW = '172.18.0.1';
+  const cf = { 'cf-connecting-ip': '203.0.113.7' };
+  for (const peer of ['127.0.0.1', '::ffff:127.0.0.1', '::1', GW, `::ffff:${GW}`]) {
+    assert.deepEqual(visitorAddress(peer, cf, GW), { who: '203.0.113.7', proxied: true }, peer);
+  }
+  // A computer on the masjid's network, or another container, typing the same headers is itself.
+  const typed = { ...cf, 'x-forwarded-for': '203.0.113.8' };
+  for (const peer of ['192.168.1.20', '172.18.0.9', '203.0.113.50']) {
+    assert.deepEqual(visitorAddress(peer, typed, GW), { who: peer, proxied: false }, peer);
+  }
+  assert.equal(visitorAddress(GW, typed, '').who, GW, 'with no gateway known, none is trusted');
+  // Cloudflare appends the real address to whatever the visitor sent.
+  assert.equal(visitorAddress(GW, { 'x-forwarded-for': '1.1.1.1, 198.51.100.4' }, GW).who, '198.51.100.4');
+  for (const junk of ['', 'nonsense', '203.0.113.7; drop', '999.1.1.1']) {
+    assert.equal(visitorAddress(GW, { 'cf-connecting-ip': junk }, GW).who, GW, junk);
+  }
+});
+
+test('one home line’s IPv6 addresses are one visitor', () => {
+  const at = (ip: string) => visitorAddress('127.0.0.1', { 'cf-connecting-ip': ip }, '').who;
+  assert.equal(at('2001:db8:1:2:aaaa::1'), at('2001:0DB8:1:2:ffff:1:2:3'));
+  assert.notEqual(at('2001:db8:1:2::1'), at('2001:db8:1:3::1'));
+  assert.equal(at('2001:db8::1'), at('2001:db8:0:0:5::'));
+});
+
+test('the Docker gateway is read from the default route, and nothing else', () => {
+  const head = 'Iface\tDestination\tGateway \tFlags\n';
+  assert.equal(dockerGateway(head + 'eth0\t00000000\t010012AC\t0003\neth0\t000012AC\t00000000\t0001\n'), '172.18.0.1');
+  assert.equal(dockerGateway(head + 'eth0\t000012AC\t00000000\t0001\n'), '');
+  assert.equal(dockerGateway(''), '');
 });

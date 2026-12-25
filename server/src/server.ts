@@ -24,7 +24,7 @@ import { makeLog } from './logger';
 import type { Store } from './store';
 import { getBasePath, injectBase, stripBasePath } from './basePath';
 import { COOKIE, MAX_AGE_MS, SSO_SESSION_MS, cookieOptions, hashPassword, makeToken, secureForRequest, tokenUser, verifyPassword, verifyToken } from './auth';
-import { LoginLimiter, makeRateLimiter } from './rateLimit';
+import { LoginLimiter, dockerGateway, makeRateLimiter, visitorAddress } from './rateLimit';
 import { type Appearance, type LogoImage, clearSessionCache, fetchAppearance, fetchLogo, probePlatform, raiseAlert } from './fabric';
 import { Cached, KEEP, loaded } from './cache';
 import { getSite, refreshSite, refreshSiteNow } from './site';
@@ -195,8 +195,22 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * The push endpoints are UNAUTHENTICATED writes — the only ones in this app — so they get
    * their own budget rather than sharing the platform one. Generous enough for a real phone
    * (subscribe, read back, and a few switch flips), mean enough that a loop cannot fill a Pi.
+   *
+   * Counted per VISITOR, because through the tunnel everybody arrives from one address and thirty
+   * a minute between them is a queue at the noticeboard. The ceiling on everything a proxy brings
+   * is what holds when somebody types a new address into every request (see visitorAddress).
    */
-  const pushWriteOk = makeRateLimiter(30);
+  const gateway = dockerGateway();
+  const pushVisitorOk = makeRateLimiter(30);
+  const pushProxyOk = makeRateLimiter(600);
+  /** New phones an hour. High because a whole hall on the masjid's wifi shares one address. */
+  const newPhoneOk = makeRateLimiter(100, 60 * 60_000);
+  const visitorOf = (req: FastifyRequest) => visitorAddress(peerOf(req), req.headers, gateway);
+  const pushWriteOk = (req: FastifyRequest): boolean => {
+    const { who, proxied } = visitorOf(req);
+    // The visitor first, so one of them running wild spends their own allowance and not everybody's.
+    return pushVisitorOk(who) && (!proxied || pushProxyOk('proxy'));
+  };
   /**
    * The visit counter's own budget, and a much larger one.
    *
@@ -689,15 +703,18 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * Subscribe, or change an existing subscription's preferences.
    *
    * UNAUTHENTICATED and therefore rate-limited: it is a write endpoint reachable by anyone who
-   * can open the page. Keyed on the caller, and the cap in push.ts bounds the table besides.
+   * can open the page. Keyed on the visitor, and the caps in push.ts bound the table besides.
    *
    * Re-posting the same endpoint updates in place — a musalli moving a switch is the ordinary
    * case, not a new subscriber.
    */
   app.post('/api/public/push/subscribe', async (req, reply) => {
-    if (!pushWriteOk(peerOf(req))) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
+    if (!pushWriteOk(req)) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
     const parsed = SubscribeSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Those notification settings could not be read.' });
+    if (!subs.has(parsed.data.subscription.endpoint) && !newPhoneOk(visitorOf(req).who)) {
+      return reply.code(429).send({ error: 'A lot of phones have just signed up from this connection. Please try again in an hour.' });
+    }
     const put = subs.put(parsed.data);
     if (!put.ok) {
       // Told plainly rather than dropped. A silent refusal is a musalli who thinks they are
@@ -710,7 +727,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   const UnsubBody = z.object({ endpoint: z.string().url().max(1000) });
   app.post('/api/public/push/unsubscribe', async (req, reply) => {
-    if (!pushWriteOk(peerOf(req))) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
+    if (!pushWriteOk(req)) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
     const parsed = UnsubBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'That could not be read.' });
     subs.remove(parsed.data.endpoint);
@@ -725,7 +742,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * unknown endpoint rather than 404: "you are not subscribed" is an answer, not an error.
    */
   app.post('/api/public/push/prefs', async (req, reply) => {
-    if (!pushWriteOk(peerOf(req))) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
+    if (!pushWriteOk(req)) return reply.code(429).send({ error: 'Too many requests. Please try again shortly.' });
     const parsed = UnsubBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'That could not be read.' });
     return { data: { prefs: subs.prefsFor(parsed.data.endpoint) } };

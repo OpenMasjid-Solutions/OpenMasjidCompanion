@@ -2,12 +2,71 @@
 // Copyright (C) 2026 OpenMasjid-Solutions
 
 /**
- * rateLimit.ts — two small in-memory limiters.
+ * rateLimit.ts — two small in-memory limiters, and whose allowance a request spends.
  *
- * Both are keyed on the real TCP peer, never `req.ip`: `trustProxy` is off precisely because
- * this container is port-mapped directly, so an `X-Forwarded-For` a client set itself must
- * never become a limiter key — that would make both of these bypassable with a header.
+ * Neither is ever keyed on `req.ip`: `trustProxy` is off precisely because this container is
+ * port-mapped directly, so an `X-Forwarded-For` a client set itself must never become a limiter
+ * key — that would make both of these bypassable with a header. The key is the real TCP peer, or
+ * `visitorAddress` where a tunnel full of visitors would otherwise share one allowance.
  */
+import fs from 'node:fs';
+import type { IncomingHttpHeaders } from 'node:http';
+import { isIP } from 'node:net';
+
+// ── Whose allowance ───────────────────────────────────────────────────────────
+//
+// The same rule and the same code as OpenMasjidDonations' rateLimit.ts, so the two apps cannot
+// disagree about who a visitor is. Change both together.
+
+/** One bucket per visitor: an IPv4 address, or an IPv6 /64 — one home line holds the whole /64, so
+ *  counting single addresses would hand each visitor 2^64 fresh allowances. '' if not an address. */
+function bucketOf(raw: string): string {
+  const ip = raw.trim().replace(/^::ffff:(?=\d+\.)/i, '');
+  const kind = isIP(ip);
+  if (kind !== 6) return kind ? ip : '';
+  const [head, tail] = ip.toLowerCase().split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  const groups = [...left, ...Array<string>(zeros).fill('0'), ...right];
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
+/** The address of this container's own Docker gateway, which is what OpenMasjidOS connects from. A
+ *  computer on the masjid's network keeps its own address, so it is not mistaken for this. ''
+ *  outside a container. */
+export function dockerGateway(routes?: string): string {
+  try {
+    if (routes === undefined && !fs.existsSync('/.dockerenv')) return '';
+    const table = routes ?? fs.readFileSync('/proc/net/route', 'utf8');
+    const hex = table.split('\n').map((l) => l.trim().split(/\s+/)).find((c) => c[1] === '00000000')?.[2] ?? '';
+    // Little-endian hex: 010012AC is 172.18.0.1.
+    return /^[0-9A-F]{8}$/i.test(hex) ? (hex.match(/../g) ?? []).reverse().map((b) => parseInt(b, 16)).join('.') : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Who is asking, and whether a proxy of ours told us.
+ *
+ * Normally the machine that connected. Only when that machine is loopback or OpenMasjidOS
+ * (`gateway`) is the visitor's address read from the headers the proxy sets; anyone else typing
+ * those headers is ignored. Cloudflare APPENDS to X-Forwarded-For, so only its last entry was not
+ * typed by the visitor.
+ *
+ * `proxied` callers still need a shared ceiling on top: somebody who can reach the platform's own
+ * port on the LAN can type a different `cf-connecting-ip` every time and be believed by it.
+ */
+export function visitorAddress(peer: string, headers: IncomingHttpHeaders, gateway: string): { who: string; proxied: boolean } {
+  const from = bucketOf(peer) || peer;
+  const proxied = from.startsWith('127.') || peer === '::1' || (gateway !== '' && from === gateway);
+  if (!proxied) return { who: from, proxied };
+  const cf = headers['cf-connecting-ip'];
+  const xff = headers['x-forwarded-for'];
+  const said = (typeof cf === 'string' && cf) || String(xff ?? '').split(',').pop() || '';
+  return { who: bucketOf(said) || from, proxied };
+}
 
 // ── Failed-login backoff ──────────────────────────────────────────────────────
 

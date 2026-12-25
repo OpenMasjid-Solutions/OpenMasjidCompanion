@@ -778,7 +778,10 @@ musalli half; it refines this section rather than replacing it.
   holding the public link**, which is inherent to counting a public page and is said out loud on
   the admin's own screen rather than left to be discovered when a number looks wrong.
 - **Unauthenticated writes are rate-limited and validated** (push subscribe/unsubscribe; the
-  login endpoint gets attempt limiting like Donations). Everything external is parsed with
+  login endpoint gets attempt limiting like Donations). Push writes are counted per **visitor**:
+  `visitorAddress` believes `cf-connecting-ip` / the last `X-Forwarded-For` only from loopback or
+  this container's Docker gateway, with one shared ceiling over everything a proxy brings. Phones
+  that answered last time are always sent to first, so fake sign-ups cannot delay them. Everything external is parsed with
   **zod**; cross-app content (campaign JSON, timetable payloads) is sanitised before rendering.
 - **From the internet, the admin gets in by SSO or not at all.** Under OpenMasjidOS, `/api/login`
   and `/api/setup` refuse (403) any request carrying `cf-ray` or `x-forwarded-proto: https`, checked

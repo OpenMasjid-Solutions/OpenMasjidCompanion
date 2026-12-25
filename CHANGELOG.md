@@ -32,6 +32,9 @@ only what a masjid would actually notice. A released section is never rewritten.
 - **Reminders keep going when one phone's push service does not answer.** A single dead address
   could hold up every reminder and announcement until the app was restarted. Reminders also go out
   much faster when hundreds of phones have signed up.
+- **A flood of fake sign-ups cannot hold up reminders.** Phones that have had a reminder before are
+  always served first, sign-ups are limited per connection, and addresses that never answer are
+  cleared out. It also means a whole hall can scan the poster at once without being turned away.
 - **Security:** a reminder sign-up can no longer point this app at a device on your own network, and
   answers from other apps are limited in size and time.
 - **Choosing a different timetable sticks,** even if the old one was still loading.

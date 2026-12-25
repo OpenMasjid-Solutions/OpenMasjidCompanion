@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Store } from './store';
-import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, MAX_SUBSCRIPTIONS, type Prefs, type Vapid, PRAYERS, PrefsSchema, SubscribeSchema, isPushEndpoint, publicOnly, safeEndpoint, sendOne, Subscriptions, vapidKeys } from './push';
+import { ANNOUNCE_COOLDOWN_MS, ANNOUNCE_MAX_CHARS, MAX_JUMUAH, MAX_SUBSCRIPTIONS, MAX_UNPROVEN, PRUNE_MISSES, type Prefs, type Vapid, PRAYERS, PrefsSchema, SubscribeSchema, isPushEndpoint, publicOnly, safeEndpoint, sendOne, Subscriptions, vapidKeys } from './push';
 import { GRACE_MS, PushScheduler, STALE_LIMIT_MS, announcementFor, dueFor, fanOut, notificationFor } from './pushScheduler';
 import { SCHEDULE_GRACE_MS, Schedules } from './schedules';
 import { formatTimeIn, isHhmm, tzOffsetMs, zonedTimeToEpoch } from './zoned';
@@ -1571,5 +1571,219 @@ test('A ONE-OFF WHOSE TIME HAS PASSED IS REFUSED BY NAME, and one weeks away is 
     assert.ok(schedules[0].nextAt! > Date.now() + 29 * 86_400_000, 'never "nothing more to send"');
   } finally {
     await s.cleanup();
+  }
+});
+
+// ── A flood of fake sign-ups ─────────────────────────────────────────────────
+
+/** A sign-up as the server sees it: which machine connected, and what the headers claim. */
+const signUp = (app: FastifyInstance, endpoint: string, from: { ip: string; peer?: string }) =>
+  app.inject({
+    method: 'POST',
+    url: '/api/public/push/subscribe',
+    payload: body(endpoint),
+    remoteAddress: from.peer ?? '127.0.0.1',
+    headers: { 'cf-connecting-ip': from.ip },
+  });
+
+test('FORTY PHONES THROUGH THE TUNNEL ALL GET IN, and one visitor in a loop does not', async () => {
+  const s = await routeScenario();
+  try {
+    for (let i = 0; i < 40; i += 1) {
+      const res = await signUp(s.app, `https://push.example/hall-${i}`, { ip: `203.0.113.${i}` });
+      assert.equal(res.statusCode, 200, `phone ${i + 1}`);
+    }
+    const codes: number[] = [];
+    for (let i = 0; i < 31; i += 1) codes.push((await signUp(s.app, `https://push.example/loop-${i}`, { ip: '198.51.100.9' })).statusCode);
+    assert.deepEqual([codes[29], codes[30]], [200, 429]);
+    assert.equal((await signUp(s.app, 'https://push.example/after', { ip: '198.51.100.10' })).statusCode, 200, 'and nobody else pays for it');
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('TYPING A DIFFERENT ADDRESS EVERY TIME BUYS NOTHING on the LAN, and a ceiling through a proxy', async () => {
+  const s = await routeScenario();
+  try {
+    const last = async (n: number, peer?: string) => {
+      let code = 0;
+      for (let i = 0; i < n; i += 1) {
+        code = (
+          await s.app.inject({
+            method: 'POST',
+            url: '/api/public/push/prefs',
+            payload: { endpoint: 'https://push.example/x' },
+            remoteAddress: peer ?? '127.0.0.1',
+            headers: { 'cf-connecting-ip': `198.${18 + (i >> 8)}.${i & 255}.1` },
+          })
+        ).statusCode;
+      }
+      return code;
+    };
+    assert.equal(await last(31, '192.168.1.20'), 429);
+    assert.equal(await last(600), 200);
+    assert.equal(await last(1), 429);
+  } finally {
+    await s.cleanup();
+  }
+});
+
+test('one connection may add a hundred new phones an hour, and a phone already signed up is never refused by that', async (t) => {
+  const s = await routeScenario();
+  try {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-08-24T12:00:00Z') });
+    let code = 0;
+    for (let i = 0; i <= 100; i += 1) {
+      if (i % 25 === 0) t.mock.timers.tick(60_000); // inside the per-minute allowance throughout
+      code = (await signUp(s.app, `https://push.example/new-${i}`, { ip: '203.0.113.7' })).statusCode;
+      if (i < 100) assert.equal(code, 200, `new phone ${i + 1}`);
+    }
+    assert.equal(code, 429);
+    assert.equal((await signUp(s.app, 'https://push.example/new-3', { ip: '203.0.113.7' })).statusCode, 200, 'changing a switch');
+    t.mock.timers.tick(60 * 60_000);
+    assert.equal((await signUp(s.app, 'https://push.example/new-100', { ip: '203.0.113.7' })).statusCode, 200, 'an hour later');
+  } finally {
+    t.mock.timers.reset();
+    await s.cleanup();
+  }
+});
+
+test('A FLOOD OF SILENT ADDRESSES CANNOT DELAY PHONES WE KNOW', async (t) => {
+  const now = MAGHRIB_DUE;
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const order: string[] = [];
+  const s = scenario({
+    outcome: (endpoint) => {
+      order.push(endpoint);
+      if (!endpoint.includes('fake')) return 'sent';
+      t.mock.timers.tick(1_000); // a ten-second timeout, shared by the ten in flight together
+      return 'failed';
+    },
+  });
+  try {
+    const wants = { prayers: ['maghrib' as const] };
+    s.store.db.transaction(() => {
+      for (let i = 0; i < 300; i += 1) s.subs.put(sub(`https://fake.example/${i}`, wants), now - 60_000);
+      for (let i = 0; i < 20; i += 1) s.subs.put(sub(`https://push.example/${i}`, wants), now - 60_000);
+    })();
+    for (const r of s.subs.all()) if (!r.endpoint.includes('fake')) s.subs.markOutcome(r.id, now - 60_000, true);
+
+    const first = await s.scheduler.tick(now);
+    assert.equal(first.sent, 20);
+    assert.ok(order.slice(0, 20).every((e) => !e.includes('fake')), 'everyone we know, before anyone we do not');
+    assert.ok(Date.now() - now <= 30_000, `the fakes held the run for ${(Date.now() - now) / 1000}s`);
+
+    // Whoever was not tried is still due, and those already tried and silent wait behind them.
+    const tried = new Set(order);
+    order.length = 0;
+    await s.scheduler.tick(now + 30_000);
+    assert.ok(order.length > 0 && order.every((e) => !tried.has(e)), 'the untried come next, none of them lost');
+  } finally {
+    t.mock.timers.reset();
+    s.cleanup();
+  }
+});
+
+test('an address that answers, but only after dawdling, does not earn a place in front', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: MAGHRIB_DUE });
+  const s = scenario({
+    outcome: () => {
+      t.mock.timers.tick(8_000);
+      return 'sent';
+    },
+  });
+  try {
+    s.subs.put(sub('https://slow.example/a', { prayers: ['maghrib'] }), MAGHRIB_DUE - 60_000);
+    assert.equal((await s.scheduler.tick(MAGHRIB_DUE)).sent, 1);
+    assert.equal(s.subs.all()[0].proven, false);
+  } finally {
+    t.mock.timers.reset();
+    s.cleanup();
+  }
+});
+
+test('ADDRESSES NEVER REACHED HAVE THEIR OWN, SMALLER CEILING, and one that failed gives way', () => {
+  const s = tempStore();
+  try {
+    const subs = new Subscriptions(s.store);
+    s.store.db.transaction(() => {
+      for (let i = 0; i < MAX_UNPROVEN; i += 1) subs.put(sub(`https://fake.example/${i}`));
+    })();
+    assert.deepEqual(subs.put(sub('https://push.example/real')), { ok: false, reason: 'full' });
+
+    const rows = subs.all();
+    subs.markOutcome(rows[7].id, 1, false);
+    assert.deepEqual(subs.put(sub('https://push.example/real')), { ok: true }, 'tried and silent makes room');
+    assert.equal(subs.has(rows[7].endpoint), false);
+    assert.equal(subs.count(), MAX_UNPROVEN);
+
+    subs.markOutcome(rows[8].id, 1, true);
+    assert.deepEqual(subs.put(sub('https://push.example/next')), { ok: true }, 'a phone we have reached stops counting');
+    assert.equal(subs.has(rows[8].endpoint), true);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('AN ADDRESS THAT HAS STOPPED ANSWERING IS CLEARED OUT, but never because of one bad evening', async () => {
+  const day = 24 * 60 * 60_000;
+  const dead = new Set(['https://a.example/never', 'https://a.example/new', 'https://a.example/lapsed', 'https://a.example/evening']);
+  const run = async (anyoneThere: boolean) => {
+    const s = scenario({ outcome: (e) => (dead.has(e) ? 'failed' : 'sent') });
+    try {
+      const wants = { prayers: ['maghrib' as const] };
+      const add = (name: string, signedUp: number, lastOk: number) => {
+        s.subs.put(sub(`https://a.example/${name}`, wants), signedUp);
+        const { id } = s.subs.all().at(-1)!;
+        if (lastOk) s.subs.markOutcome(id, lastOk, true);
+        if (dead.has(`https://a.example/${name}`)) for (let i = 1; i < PRUNE_MISSES; i += 1) s.subs.markOutcome(id, 0, false);
+      };
+      add('never', MAGHRIB_DUE - 2 * day, 0);
+      add('new', MAGHRIB_DUE - 60_000, 0);
+      add('lapsed', MAGHRIB_DUE - 90 * day, MAGHRIB_DUE - 31 * day);
+      add('evening', MAGHRIB_DUE - 90 * day, MAGHRIB_DUE - 2 * day);
+      if (anyoneThere) add('fine', MAGHRIB_DUE - 90 * day, MAGHRIB_DUE - day);
+      await s.scheduler.tick(MAGHRIB_DUE);
+      return s.subs.all().map((r) => r.endpoint.split('/').pop());
+    } finally {
+      s.cleanup();
+    }
+  };
+  assert.deepEqual(await run(true), ['new', 'evening', 'fine']);
+  assert.deepEqual(await run(false), ['never', 'new', 'lapsed', 'evening'], 'nothing got through: that is the internet being down');
+});
+
+test('fake addresses failing is not “prayer notifications are failing”', async () => {
+  const s = tempStore();
+  try {
+    const subs = new Subscriptions(s.store);
+    for (let i = 0; i < 40; i += 1) subs.put(sub(`https://fake.example/${i}`, { prayers: ['maghrib'] }), MAGHRIB_DUE - 60_000);
+    subs.put(sub('https://push.example/real', { prayers: ['maghrib'] }), MAGHRIB_DUE - 60_000);
+    subs.markOutcome(subs.all().at(-1)!.id, 1, true);
+    let alerts = 0;
+    const scheduler = new PushScheduler(
+      subs, { publicKey: 'p', privateKey: 'p' }, () => ({ feed: longFeed(), at: MAGHRIB_DUE }), () => 'https://x.example', null,
+      async (_v, row) => (row.endpoint.includes('fake') ? 'failed' : 'sent'),
+      async () => {},
+      async () => { alerts += 1; return 'sent'; },
+    );
+    await scheduler.tick(MAGHRIB_DUE);
+    assert.equal(alerts, 0);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('a subscription table from before the change is upgraded in place, and its phones are known', () => {
+  const s = tempStore();
+  try {
+    s.store.db.exec(`DROP TABLE IF EXISTS push_subs; CREATE TABLE push_subs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+      prefs TEXT NOT NULL, created_at INTEGER NOT NULL, sent_through INTEGER NOT NULL DEFAULT 0, last_ok INTEGER NOT NULL DEFAULT 0)`);
+    s.store.db.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, prefs, created_at, last_ok) VALUES ('https://push.example/a', 'p', 'a', ?, 1, 5)`).run(JSON.stringify(prefs()));
+    new Subscriptions(s.store); // and again below: a second start must not try to add it twice
+    assert.equal(new Subscriptions(s.store).all()[0].proven, true);
+  } finally {
+    s.cleanup();
   }
 });

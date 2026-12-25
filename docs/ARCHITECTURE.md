@@ -1925,5 +1925,22 @@ Decisions from fixing the sweep's clear bugs, where the reason is not visible in
 - **An expired admin sign-in is a banner, not the sign-in screen,** because swapping the panel out
   would discard whatever had been typed. `api.ts` notices the 401 for every admin call.
 
-**Known limit:** push sign-ups are not limited per phone, so many fake sign-ups with silent hosts
-can still slow a run (ten at a time, ten seconds each). That belongs to the rate-limit redesign.
+### A flood of fake push sign-ups
+
+Anybody with the public link can sign up addresses that never answer, and each costs a send its full
+timeout. Four things keep that away from real phones, and the third is the one that matters most:
+
+- **Counted per visitor.** `visitorAddress` (the same code as Donations) reads the visitor's address
+  from the proxy headers only when the connection is loopback or our own Docker gateway. Thirty
+  writes a minute each, 600 a minute for everything a proxy brings, a hundred new phones an hour per
+  connection. That last is high on purpose: a whole hall on the masjid's wifi shares one address.
+- **Never-reached addresses have their own ceiling** (`MAX_UNPROVEN`, 1000 of the 5000). At the
+  ceiling, one that has been tried and stayed silent gives way to the newcomer.
+- **Phones that answered last time are served first,** every one of them. The rest share twenty
+  seconds a run, fewest misses first; whoever is not reached is still due on the next tick.
+- **Silent addresses are cleared out** after five misses in a row, if never reached for a day or not
+  reached for a month, and only in a run where something else got through.
+
+**Known limit:** a real phone that signs up during a flood is not known yet, so its first reminder
+can come late or be missed. An allowlist of push services would close that, and would also shut out
+any browser whose service is not on it, so it is a decision for the owner.
