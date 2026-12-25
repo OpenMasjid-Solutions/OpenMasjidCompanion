@@ -32,7 +32,7 @@ import { TimetableService, type TimetableState } from './timetableService';
 import { Icons, type IconKind, THEME_HEX } from './icons';
 import { buildManifest, installName } from './webmanifest';
 import { parseChangelog, readChangelog } from './changelog';
-import { Campaigns, MAX_LINKS, parseShareLink } from './campaigns';
+import { Campaigns, type Choice, MAX_CHOSEN, choiceKey, parseShareLink } from './campaigns';
 import { ANNOUNCE_MAX_CHARS, SubscribeSchema, Subscriptions, type Vapid, sendOne, vapidKeys, vapidSubject } from './push';
 import { Analytics, VisitSchema } from './analytics';
 import { MAX_SCHEDULES, NewScheduleSchema, Schedules, nextRun } from './schedules';
@@ -604,7 +604,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
 
   /**
    * The tiles. Public, unauthenticated, and cached hard enough that a noticeboard's worth of
-   * phones opening at once costs one request per appeal.
+   * phones opening at once costs one request to Donations.
    *
    * An empty list is a perfectly good answer — most masjids will have no appeals most of the
    * year — so this never 404s and never errors. The page renders nothing, which is correct.
@@ -616,7 +616,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   });
 
   app.get('/api/admin/campaigns', { preHandler: requireAdmin }, async () => {
-    return { data: { links: campaigns.list().map((l) => `${l.base}/${l.slug}`), campaigns: await campaigns.adminList(), max: MAX_LINKS } };
+    return { data: await campaigns.adminView() };
   });
 
   /**
@@ -626,42 +626,46 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * endpoints mutating one array would each have to agree about what happens when the admin
    * has two tabs open, and this has none of that problem.
    *
-   * A bad line is reported with its own message and the WHOLE submission is refused. Saving the
-   * nine links that parsed and silently dropping the tenth is how a masjid ends up wondering
-   * where an appeal went.
+   * A bad link is reported with its own message and the WHOLE submission is refused. Saving the
+   * nine that parsed and silently dropping the tenth is how a masjid ends up wondering where an
+   * appeal went.
    */
-  const LinksBody = z.object({ links: z.array(z.string().max(2000)).max(MAX_LINKS + 1) });
+  const ChosenBody = z.object({
+    items: z.array(z.union([z.strictObject({ id: z.string().min(1).max(200) }), z.strictObject({ link: z.string().min(1).max(2000) })])).max(100),
+  });
   app.post('/api/admin/campaigns', { preHandler: requireAdmin }, async (req, reply) => {
-    const parsed = LinksBody.safeParse(req.body);
+    const parsed = ChosenBody.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'That list could not be read.' });
-    const lines = parsed.data.links.map((l) => l.trim()).filter(Boolean);
-    if (lines.length > MAX_LINKS) {
-      return reply.code(400).send({ error: `That's more appeals than this app shows. Keep it to ${MAX_LINKS}.` });
+    if (parsed.data.items.length > MAX_CHOSEN) {
+      return reply.code(400).send({ error: `This app shows up to ${MAX_CHOSEN} appeals. Turn one off first.` });
     }
 
-    const links = [];
-    for (const line of lines) {
-      const r = parseShareLink(line);
-      // The offending line is quoted back. "One of your links is wrong" in a list of ten is
-      // not a message, it is a puzzle.
-      if (!r.ok) return reply.code(400).send({ error: `${r.error} (${line.slice(0, 80)})` });
-      links.push(r.link);
-    }
+    const chosen: Choice[] = [];
     const seen = new Set<string>();
-    for (const l of links) {
-      const key = `${l.base}/${l.slug}`;
-      if (seen.has(key)) return reply.code(400).send({ error: `That appeal is in the list twice. (${key.slice(0, 80)})` });
+    for (const item of parsed.data.items) {
+      let choice: Choice;
+      if ('id' in item) choice = item;
+      else {
+        const r = parseShareLink(item.link);
+        // The offending line is quoted back. "One of your links is wrong" in a list of ten is
+        // not a message, it is a puzzle.
+        if (!r.ok) return reply.code(400).send({ error: `${r.error} (${item.link.slice(0, 80)})` });
+        choice = { link: r.link };
+      }
+      const key = choiceKey(choice);
+      if (seen.has(key)) return reply.code(400).send({ error: 'That appeal is already in the list.' });
       seen.add(key);
+      chosen.push(choice);
     }
 
-    campaigns.set(links);
-    return { data: { links: links.map((l) => `${l.base}/${l.slug}`), campaigns: await campaigns.adminList(), max: MAX_LINKS } };
+    campaigns.set(chosen);
+    return { data: await campaigns.adminView() };
   });
 
   /** "Check again" — the admin has just fixed something in Donations and wants to see it here. */
   app.post('/api/admin/campaigns/refresh', { preHandler: requireAdmin }, async () => {
     await campaigns.refresh();
-    return { data: { links: campaigns.list().map((l) => `${l.base}/${l.slug}`), campaigns: await campaigns.adminList(), max: MAX_LINKS } };
+    return { data: await campaigns.adminView() };
   });
 
   // ── Prayer notifications ───────────────────────────────────────────────────

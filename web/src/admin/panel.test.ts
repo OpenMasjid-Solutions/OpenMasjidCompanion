@@ -18,6 +18,7 @@ const { Panel, SignedOut, Topbar, sectionOf } = await import('./Admin');
 const { hasLinks } = await import('./ContactForm');
 const { Toggle } = await import('./Card');
 const { Figures } = await import('./Insights');
+const { AppealsCard, arrange, moved, refOf } = await import('./Appeals');
 
 type Status = NonNullable<Parameters<typeof Panel>[0]['status']>;
 
@@ -163,4 +164,130 @@ test('LIGHT MODE TEXT AND BUTTONS PASS AA', () => {
     // The overlay is the darkest ground light mode puts text on.
     assert.ok(ratio(token(ink), token('color-surface-overlay')) >= 4.5, ink);
   }
+});
+
+// ── Donation appeals ─────────────────────────────────────────────────────────
+
+type Data = NonNullable<Parameters<typeof AppealsCard>[0]['data']>;
+type Item = Data['items'][number];
+
+const item = (id: string, over: Partial<Item> = {}): Item => ({
+  id,
+  url: `https://m.org/donations/${id}`,
+  title: `Appeal ${id}`,
+  health: 'ok',
+  canShow: true,
+  notReady: '',
+  why: '',
+  detail: '',
+  testMode: false,
+  localOnly: false,
+  goalAmount: 0,
+  raised: 0,
+  currency: 'USD',
+  ...over,
+});
+const link = (url: string, over: Partial<Item> = {}) => item('', { url, title: 'Elsewhere', ...over });
+const appeals = (over: Partial<Data> = {}): Data => ({ source: { code: '', message: '' }, items: [], available: [], truncated: false, max: 12, ...over });
+const drawAppeals = (data: Data | null, over: object = {}) =>
+  renderToStaticMarkup(createElement(AppealsCard, { data, onSave: () => undefined, onAddLink: async () => '', onRecheck: () => undefined, ...over }));
+const ids = (list: Item[]) => list.map((c) => c.id || c.url);
+const linkBoxOpen = (html: string) => /<details class="disclosure appeal-link" open="">/.test(html);
+
+test('moving an appeal is one step, and stops at the ends', () => {
+  const list = [item('a'), item('b'), item('c')];
+  assert.deepEqual(ids(moved(list, 2, -1)), ['a', 'c', 'b']);
+  assert.deepEqual(ids(moved(list, 0, 1)), ['b', 'a', 'c']);
+  assert.equal(moved(list, 0, -1), list);
+  assert.equal(moved(list, 2, 1), list);
+  assert.deepEqual(ids(list), ['a', 'b', 'c'], 'the list on screen is not changed under it');
+});
+
+test('turning one on or off moves it between the two lists at once', () => {
+  const [a, b, c, l] = [item('a'), item('b'), item('c'), link('https://x.org/r')];
+  const data = appeals({ items: [a, l], available: [b, c] });
+  const on = arrange(data, [a, l, b]);
+  assert.deepEqual([ids(on.items), ids(on.available)], [['a', 'https://x.org/r', 'b'], ['c']]);
+  const off = arrange(data, [l]);
+  assert.deepEqual([ids(off.items), ids(off.available)], [['https://x.org/r'], ['a', 'b', 'c']]);
+  assert.deepEqual(ids(arrange(data, [a]).available), ['b', 'c'], 'a removed link is not offered again');
+  const gone = appeals({ items: [item('d', { health: 'gone' }), item('e', { health: 'off' })] });
+  assert.deepEqual(arrange(gone, []).available, []);
+  assert.deepEqual([refOf(a), refOf(l)], [{ id: 'a' }, { link: 'https://x.org/r' }]);
+});
+
+test('CHOSEN APPEALS COME FIRST, each with a named switch and named arrows', () => {
+  const html = drawAppeals(appeals({ items: [item('a', { goalAmount: 20000, raised: 8450 }), item('b')], available: [item('c')] }));
+  assert.ok(html.indexOf('In the app, in this order') < html.indexOf('Appeal a'));
+  assert.ok(html.indexOf('Appeal b') < html.indexOf('Not showing') && html.indexOf('Not showing') < html.indexOf('Appeal c'));
+  assert.match(html, /aria-checked="true" aria-label="Show Appeal a in the app"/);
+  assert.match(html, /aria-checked="false" aria-label="Show Appeal c in the app"/);
+  assert.match(html, /aria-label="Move Appeal a up" title="Move up" disabled=""/);
+  assert.match(html, /aria-label="Move Appeal a down" title="Move down">/);
+  assert.match(html, /aria-label="Move Appeal b down" title="Move down" disabled=""/);
+  assert.match(html, /\$8,450 raised of \$20,000/);
+  assert.match(html, />2 showing</);
+  assert.doesNotMatch(html, /<textarea/);
+  assert.equal(linkBoxOpen(html), false);
+  assert.doesNotMatch(drawAppeals(appeals({ items: [item('a')] })), /Move Appeal/, 'nothing to reorder');
+});
+
+test('twelve is the most, and it says why the other switches do nothing', () => {
+  const html = drawAppeals(appeals({ items: Array.from({ length: 12 }, (_, i) => item(`i${i}`)), available: [item('c')] }));
+  assert.match(html, /You have 12 in the app, which is the most it shows\. Turn one off/);
+  assert.match(html, /aria-checked="false" aria-label="Show Appeal c in the app" disabled=""/);
+  assert.doesNotMatch(html, /aria-checked="true" aria-label="[^"]*" disabled/, 'turning one off still works');
+});
+
+test('EVERY REASON AN APPEAL IS HIDDEN IS ON THE SCREEN', () => {
+  const hidden = { canShow: false };
+  const html = drawAppeals(
+    appeals({
+      items: [
+        item('gone', { ...hidden, health: 'gone' }),
+        item('off', { ...hidden, health: 'off' }),
+        item('lost', { ...hidden, health: 'unreachable', why: 'Not in the list.' }),
+        item('unpaid', { ...hidden, notReady: 'Card payments aren’t set up.' }),
+        item('test', { testMode: true }),
+      ],
+    }),
+  );
+  for (const text of [/no longer exists in Donations/, /switched off in Donations/, /Not in the list\./, /Card payments aren’t set up\. It isn’t showing/, /takes no real money\. It is still showing/]) {
+    assert.match(html, text);
+  }
+  assert.equal(html.match(/>Hidden</g)?.length, 4);
+  assert.match(html, />1 of 5 showing</);
+  assert.match(html, /aria-label="Remove Appeal gone"/, 'a deleted appeal has no switch to turn back on');
+  assert.doesNotMatch(html, /Show Appeal gone/);
+});
+
+test('NOT SHARED ONLINE IS A WARNING, and nothing claims to be showing', () => {
+  const html = drawAppeals(appeals({ source: { code: 'not_shared', message: 'Donations isn’t shared.' }, items: [item('a', { canShow: false, url: '' })] }));
+  assert.match(html, /note--warn[\s\S]*Donations isn’t shared\./);
+  assert.doesNotMatch(html, />Showing</);
+  assert.match(html, />0 of 1 showing</);
+  assert.doesNotMatch(html, /<a class="appeal-row__url"/, 'no address, no link to a blank one');
+});
+
+test('the link box is folded away unless it is the way in, or already used', () => {
+  assert.equal(linkBoxOpen(drawAppeals(appeals())), false);
+  for (const code of ['not_granted', 'target_not_installed', 'not_embedded']) {
+    const html = drawAppeals(appeals({ source: { code, message: 'Install it.' } }));
+    assert.equal(linkBoxOpen(html), true, code);
+    assert.doesNotMatch(html, /note--warn/, 'not having Donations is not a fault');
+    assert.doesNotMatch(html, /No appeals yet/);
+  }
+  assert.equal(linkBoxOpen(drawAppeals(appeals({ source: { code: 'timeout', message: 'Wait.' } }))), false);
+  const html = drawAppeals(appeals({ items: [link('https://x.org/r')] }));
+  assert.equal(linkBoxOpen(html), true);
+  assert.match(html, /aria-label="Remove Elsewhere"/);
+});
+
+test('the empty, loading and failed screens each say which they are', () => {
+  assert.match(drawAppeals(appeals()), /No appeals yet\. Create one in OpenMasjid Donations/);
+  assert.match(drawAppeals(null), /class="spinner"/);
+  const failed = drawAppeals(null, { error: 'No connection to the masjid right now.' });
+  assert.match(failed, /role="alert"/);
+  assert.doesNotMatch(failed, /spinner|No appeals yet/);
+  assert.match(drawAppeals(appeals({ available: [item('a')], truncated: true })), /some may be missing/);
 });

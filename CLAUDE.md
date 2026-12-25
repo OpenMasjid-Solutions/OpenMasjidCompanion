@@ -310,9 +310,9 @@ before and during the build; mirror them.**
   off rather than delivered late, and they are the one thing a **stale** timetable does not
   silence — Rule 1 exists because a prayer reminder computed from old times may be wrong, and
   "we are closed on Saturday" is not computed from the times at all.
-- **Donation appeals:** admin-curated tiles (title, cover image, goal/raised progress) fetched
-  from the **Donations app's public campaign API**, each linking out to the Donations donor page
-  to actually give. §8.
+- **Donation appeals:** tiles the admin turns on (title, cover image, goal/raised progress), read
+  from **Donations over the broker** or from a pasted link to a Donations elsewhere, each linking
+  out to the Donations donor page to actually give. §8.
 - **Qibla (added to v1 by Hasan 2026-08-24; built 2026-08-30):** a compass pointing to Makkah,
   from the **device's own geolocation** — no Display change, and work order #3 was withdrawn on
   the same day rather than ask for the masjid's coordinates. This is **not** a prayer-time
@@ -397,7 +397,7 @@ build, and the SQLite store.
  │   • push scheduler (web-push, VAPID) driven by the timetable cache                       │
  │   • better-sqlite3 at /data (settings, campaigns, subscriptions, caches, VAPID keys)     │
  └────────┬──────────────────────────────┬──────────────────────────────────────────────────┘
-          │ Fabric (server→server, LAN)  │ HTTPS (server→server, over the tunnel domain)
+          │ Fabric (server→server, LAN)  │ HTTPS (server→server) — only for a pasted link
           ▼                              ▼
   OpenMasjidOS core                OpenMasjidDonations public API
   • /api/auth/session (SSO)        • GET <donationsBase>/api/public/campaign/<slug>
@@ -405,11 +405,12 @@ build, and the SQLite store.
   • /api/public/appearance (relay)
   • /api/fabric/alert
   • /api/fabric/app/display/timetable/*  ──▶ OpenMasjidDisplay (the broker; grants required)
+  • /api/fabric/app/donations/appeals/list ──▶ OpenMasjidDonations (the same broker)
 ```
 
 **Data-flow doctrine.** The musalli's phone only ever talks to *this* app. This app's **backend**
-talks to Display over the platform's app-to-app broker (LAN-only, by design) and to Donations
-over its public API, caches both, and serves the caches. Every upstream is optional at runtime:
+talks to Display and Donations over the platform's app-to-app broker (LAN-only, by design), and to
+a Donations on another box over its public API, caches them all, and serves the caches. Every upstream is optional at runtime:
 an unreachable Display or Donations degrades a section to its honest empty/stale state and
 **never** takes the app down or invents data.
 
@@ -442,6 +443,7 @@ tunnel: true       # REQUEST internet exposure — this app's whole purpose; adm
 fabric:
   consumes:
     - display/timetable        # salah timings, via the app-to-app broker (see the work order)
+    - donations/appeals        # the masjid's appeals, for the admin to choose from (§8)
 alerts:
   - id: timetable-unavailable  # Display unreachable / not granted for a sustained period
     label: Prayer times source unavailable
@@ -581,23 +583,50 @@ emails or messages a musalli, ever.
 
 ---
 
-## 8. Donation campaigns — read from Donations' public surface, give on Donations
+## 8. Donation appeals — chosen from Donations over the Fabric, given on Donations
 
-**Zero Donations-side changes.** Donations already exposes, per campaign, a public JSON view at
-`GET <donationsPublicBase>/api/public/campaign/<slug>` (title, description, `coverImage`,
-`goalAmount`, `raised`, `currency`, `allowMonthly`, `masjidName`, …) and the donor page itself
-at `<donationsPublicBase>/<slug>`. Companion consumes exactly that:
+Two sources, one ordered list of up to 12, read by `server/src/campaigns.ts`:
 
-- **Curation is by pasted links.** In the admin panel the masjid pastes each campaign's **share
-  link** (copied from the Donations admin), e.g. `https://omos.example.org/donations/ramadan`.
-  Companion parses `<base>` + `<slug>`, requires **https**, sanity-checks that all links share
-  one base (warn, don't refuse — a standalone Donations on its own domain is legitimate), and
-  stores the ordered list. There is no public list endpoint in Donations and none is needed —
-  curation is the feature: the masjid chooses what appears in the app.
-- **The server fetches and caches** each slug's public JSON (server→server over HTTPS,
-  `redirect: 'error'`, ~5 s timeout, cache ~60 s, serve-stale-on-error) and the musalli page
-  renders tiles: cover, title, goal/raised progress bar, "Monthly available" hint when
-  `allowMonthly`.
+- **`donations/appeals` over the broker** — the Donations on this box, and the normal case. One
+  method, `POST /api/fabric/app/donations/appeals/list` with `{}`:
+
+  ```jsonc
+  {
+    "v": 1, "online": true, "publicBaseUrl": "https://omos.example.org/donations",
+    "currency": "USD", "truncated": false,
+    "appeals": [{ "id", "slug", "title", "type", "active", "description", "image", "url",
+                  "goalAmount", "raised", "allowMonthly", "ready", "readyReason", "testMode" }]
+  }
+  ```
+
+  Amounts are major units; `type` includes `tuition`; `readyReason` is `''`, `no-account`,
+  `not-configured` or `unreachable`. An appeal hidden in Donations is `{ id, slug, title, type,
+  active: false }` and **never reaches a phone**. The Donations repo owns the provider; a change
+  to the shape is agreed there first (§2).
+- **A pasted link**, for a Donations that is not on this box: `<base>/<slug>`, https required,
+  read from that site's public `GET <base>/api/public/campaign/<slug>`.
+
+The rules:
+
+- **Choosing is the feature.** Nothing is shown until an admin turns it on, and there is no "show
+  everything" switch: it would publish the next staff appeal with nobody having decided to.
+- **We store the appeal's `id`, never its address** (`campaigns.chosen`, `[{id} | {link}]`), so a
+  renamed appeal or a new domain is right again on the next poll.
+- **Old links move over by themselves.** `campaigns.chosen` starts from `campaigns.links`, which is
+  then never written, so an older version still finds its list. After a good list, a link whose base
+  equals `publicBaseUrl` AND whose slug matches becomes that `id`, in place. No other link changes,
+  and a failed or offline list converts nothing.
+- **One broker call a minute at most**, however many phones, and none for a masjid with no appeals.
+  An outage keeps the last tiles; `not_granted` / `target_not_installed` is a settled answer and
+  does not. The platform says `not_granted` both when Donations is absent and when it is too old,
+  so one sentence covers both. Never show `BrokerFailure.admin` here: those sentences are about
+  prayer times.
+- **Not shared online** (`online: false`, or an address that is not https): choices are kept, tiles
+  are withheld, and the admin is told what to turn on. A tile that opens nothing is worse than none.
+- **Missing is not always deleted.** With `truncated: true`, or a row we could not read, an unlisted
+  appeal is "couldn't check", never "gone".
+- **The server fetches and caches** each pasted link's public JSON (server→server over HTTPS, ~5 s
+  timeout, cache ~60 s, serve-stale-on-error).
 - **"Donate" opens the Donations donor page** (`<base>/<slug>`) with
   `target="_blank" rel="noopener"` so an installed PWA hands off to the browser and the musalli
   can come back. Money, cards, receipts, Stripe — all Donations' business, none of ours.
@@ -699,7 +728,8 @@ One settings page in OpenMasjidOS's own layout (`.settings-layout`, copied from 
   done, the timetable picker, contact details.
 - **Announcements & reminders** (`notices`): the one-off announcement, the **standing
   announcements** with their next-send times, and how reminders are doing (count, test, privacy).
-- **Donation appeals** (`appeals`): link list, per-link health, test-mode warnings.
+- **Donation appeals** (`appeals`): a switch per appeal, saved as it is pressed; up and down buttons
+  for the order; why anything is hidden; test-mode warnings; a folded box for a link from another site.
 - **Share & poster** (`share`): QR + poster, app name and icon, then **Who's using it**, which sits
   under the poster because it is the answer to "did the poster work?".
 - **Advanced** (`advanced`): Remote access once it is on, the Near me method for an older Display,

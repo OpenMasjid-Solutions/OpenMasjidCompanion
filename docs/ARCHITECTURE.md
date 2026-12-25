@@ -487,8 +487,7 @@ rule (`OpenMasjidOS packages/core/src/apps/manager.ts`, `getAppPath`), and the c
 by their published host port through the Fabric broker, which we have no grant for. So Companion
 reaching Donations by its public URL is a genuine round trip out to Cloudflare and back, and it
 depends on the box having working outbound DNS and internet. **The durable fix is a Fabric
-capability on Donations** (`donations/campaigns`, LAN-only) — a cross-repo work order, not
-something to invent from here.
+capability on Donations**, since built as `donations/appeals`: see the last section.
 
 ### `redirect: 'error'` has one exception now
 
@@ -1960,3 +1959,27 @@ for the wallpaper, and a switch that passes contrast in both themes).
 - **The light theme's `--color-primary` is `#0369A1`.** The old `#0284C7` was too pale for small text;
   a test in `panel.test.ts` holds it and the three `-ink` tokens to 4.5:1. Other accent colours, as
   text in light mode, are still the family's own open question.
+
+## Appeals over the Fabric (after 0.3.1-dev.11)
+
+Appeals come from `donations/appeals` through the broker, and the admin turns them on by name. The
+contract and the rules are in CLAUDE.md §8; these are the reasons that are not obvious from it.
+
+- **`Cached` holds `Feed | null`.** `null` means "there is no Donations to ask", which is an answer
+  and clears the tiles. Every other failure is `KEEP`, so a restart changes nothing on a phone.
+- **Converting a link happens inside the fetch,** on the word of the list that has just arrived. It
+  needs both the base and the slug to match exactly, because guessing wrong would swap one appeal
+  for another. A link that does not match is still a working link.
+- **`active` fails shut and everything else fails open.** A missing `ready` must not empty the
+  section; an unreadable `active` must not publish a hidden appeal.
+- **One function builds the admin's row and the phone's tile** (`row`), so "Showing" on the panel
+  cannot disagree with what a phone gets.
+- **The tiles are not saved to disk,** so after a restart with Donations down there are none until it
+  answers. That was already true, and the list carries `publicBaseUrl`, which is never persisted.
+- **What was lost:** reading through the tunnel used to prove the public page opened. The broker does
+  not go that way, so a Cloudflare rule blocking donors is no longer noticed here. Each row links to
+  the page so the admin can look.
+- **An uploaded picture is `/uploads/…` from Donations' own root.** `safeImage` used to resolve it
+  from the hostname's root, which is a different app behind the tunnel.
+- **A row that moves takes the keyboard with it.** Focus goes back to the button that was pressed, or
+  to its opposite at the end of the list, and the change is announced.

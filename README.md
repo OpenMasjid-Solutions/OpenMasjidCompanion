@@ -128,9 +128,10 @@ May Allah reward everyone who made it possible.
   day, or on chosen days at a chosen time, on your masjid's own clock.
 - **A Qibla compass**, from the phone's own location — which never leaves the phone and is never
   stored.
-- **Your appeals, in the app.** Paste the share link of any appeal from
+- **Your appeals, in the app.** Turn on any appeal from
   **[OpenMasjid Donations](https://github.com/OpenMasjid-Solutions/OpenMasjidDonations)** and it
-  appears as a tile with its progress. Tapping **Donate** opens your Donations page to give.
+  appears as a tile with its progress, in the order you choose. Tapping **Donate** opens your
+  Donations page to give. An appeal on another Donations site can be added by its link.
 - **Your contact details**, under your prayer times — phone, email, address, website, and links to
   WhatsApp, Instagram, Facebook, X, YouTube or Telegram. Fill in as much or as little as you like;
   anything blank is simply not shown.
@@ -157,17 +158,17 @@ May Allah reward everyone who made it possible.
 ```
  A musalli's phone  ──HTTPS via your Cloudflare tunnel──▶  OpenMasjid Companion (one container)
                                                                 │
+                                      OpenMasjidOS Fabric (server-to-server, on your LAN)
+                                                                │
                                         ┌───────────────────────┴──────────────────────┐
-                                        │                                              │
-                    OpenMasjidOS Fabric (server-to-server, on your LAN)      your Donations page
-                                        │                                     (public appeal info)
-                                        ▼
-                              OpenMasjid Display  ── your prayer timetable
+                                        ▼                                              ▼
+                              OpenMasjid Display                             OpenMasjid Donations
+                             your prayer timetable                               your appeals
 ```
 
 The phone only ever talks to Companion. Companion's **backend** reads your timetable from Display
-through the platform's app-to-app broker, reads your appeals from your Donations page, caches both,
-and serves the caches. If either is unavailable, that part of the app degrades to an honest state —
+and your appeals from Donations through the platform's app-to-app broker, caches both, and serves
+the caches. If either is unavailable, that part of the app degrades to an honest state —
 it never takes the app down and it never invents anything.
 
 ## What it needs
@@ -183,7 +184,8 @@ it never takes the app down and it never invents anything.
   HTTPS address, and none of them can work from an address inside your building. Until it is on,
   the admin panel blocks on that step and the public page hides install and notifications rather
   than offering buttons that cannot work.
-- **OpenMasjid Donations** — only if you want appeals in the app. Everything else works without it.
+- **OpenMasjid Donations** — only if you want appeals in the app, and shared over the internet so
+  people can open them. Everything else works without it.
 
 ## Install
 

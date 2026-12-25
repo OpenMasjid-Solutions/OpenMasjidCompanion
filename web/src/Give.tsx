@@ -44,7 +44,7 @@ export interface Tile {
  * appeal's own — £1,200 raised is not $1,200 raised. Whole units: the pence on a fundraising
  * total are noise, and "£12,480" fits a phone where "£12,480.00" wraps.
  */
-function amount(value: number, currency: string, language: string): string {
+export function amount(value: number, currency: string, language: string): string {
   try {
     return new Intl.NumberFormat(language || undefined, {
       style: 'currency',

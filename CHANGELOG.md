@@ -56,6 +56,16 @@ only what a masjid would actually notice. A released section is never rewritten.
   button to sign in again. A timetable that has not been chosen is marked *Needed*, a failed setup
   check offers *Try again*, and "Who's using it" now says daily visits, which is what it counts.
 - An appeal link on a public website whose name begins with "fc" or "fd" is accepted.
+- **Choose your appeals with a switch.** *Donation appeals* now lists the appeals in your OpenMasjid
+  Donations: turn on the ones people should see and put them in order with the arrows. No more
+  copying links. Links you already saved move over by themselves, in the same order, and a new
+  appeal is never shown until you turn it on. Needs an OpenMasjid Donations that shares its appeals;
+  until you update it, your saved links keep working.
+- **Appeals keep up with Donations.** Rename an appeal or change your web address and the app follows.
+  If Donations is not shared over the internet yet, the page says so, and your choices appear by
+  themselves once it is. An appeal on another Donations site can still be added by its link.
+- **Appeal pictures you uploaded in Donations now show,** and when an appeal cannot take donations the
+  page says why in plain words.
 
 ## 0.3.0
 

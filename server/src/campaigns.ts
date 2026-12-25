@@ -2,40 +2,44 @@
 // Copyright (C) 2026 OpenMasjid-Solutions
 
 /**
- * campaigns.ts — the masjid's appeals, read from OpenMasjidDonations' public surface.
+ * campaigns.ts — the masjid's appeals, read from OpenMasjidDonations.
  *
- * **This app never touches money** (CLAUDE.md §2). It reads the same public JSON any browser
- * loading a donor page would read, renders a tile, and links out. There is no Stripe SDK here,
- * no amount, no card field, no intent, no receipt. Giving happens on the Donations page.
+ * **This app never touches money** (CLAUDE.md §2). It reads what a donor page shows, renders a
+ * tile, and links out. There is no Stripe SDK here, no card field, no intent, no receipt. Giving
+ * happens on the Donations page.
  *
- * Zero Donations-side changes were needed, and that is the point of the design: Donations
- * already serves `GET <base>/api/public/campaign/<slug>` for its own donor page, so the
- * integration is a client, not a contract negotiation.
+ * TWO SOURCES, one ordered list:
  *
- * **Curation is by pasted links, and that is a feature rather than a shortcut.** Donations has
- * no "list all campaigns" endpoint, and adding one would be the wrong shape anyway: a masjid
- * running a private staff appeal alongside a public Ramadan one does not want the first on the
- * noticeboard. The masjid pastes what belongs in the app, in the order it should appear.
+ *  - **`donations/appeals` over the platform's app-to-app broker** — the Donations on this box.
+ *    The admin turns appeals on by name and we keep only the appeal's `id`, so a renamed appeal,
+ *    a changed address or a new domain is right again on the next poll.
+ *  - **A pasted link**, for a Donations somewhere else (its own domain, another box), read from
+ *    the same public JSON any browser loading that donor page reads.
+ *
+ * **Choosing is the feature.** A masjid running a private staff appeal alongside a public Ramadan
+ * one does not want the first on a noticeboard, so nothing is shown until somebody turns it on.
  *
  * THE POSTURE, matching fabric.ts, because operationally this is another app's output:
  *
- *  - `redirect: 'error'` and a timeout on every call. It never throws.
- *  - A response-size cap, checked on the declared length AND on the real bytes.
- *  - Everything parsed with zod and re-emitted field by field. Nothing from this feed reaches a
- *    musalli's screen without having been named here first — an image URL that is not http(s)
+ *  - A timeout and a size cap on every call. It never throws.
+ *  - Everything parsed with zod and re-emitted field by field. Nothing from either source reaches
+ *    a musalli's screen without having been named here first — an image URL that is not http(s)
  *    is dropped, not rendered.
- *  - Serve-stale-on-error per tile: a Donations restart must not empty the appeals section.
+ *  - Serve-stale-on-error: a Donations restart must not empty the appeals section.
  */
 import { z } from 'zod';
 import { readBody } from './body';
 import { Cached, KEEP, type Load, loaded } from './cache';
-import { isPrivateHost } from './fabric';
+import { type BrokerFailure, brokerCall, isPrivateHost } from './fabric';
 import { makeLog } from './logger';
 import type { Store } from './store';
 
 const log = makeLog('campaigns');
 
+/** The list from before `donations/appeals` existed: share links only. Read once to start the new
+ *  list and never written again, so going back to an older version finds its appeals intact. */
 const KEY_LINKS = 'campaigns.links';
+const KEY_CHOSEN = 'campaigns.chosen';
 
 /** Fresh enough that a donation shows up on the progress bar within a minute or two, cheap
  *  enough that fifty phones at Maghrib cost one request per appeal. */
@@ -45,7 +49,7 @@ const TIMEOUT_MS = 5_000;
 /** A campaign's JSON is a couple of KB. Anything approaching this is not one. */
 const MAX_BYTES = 256 * 1024;
 /** Enough for a noticeboard, few enough that the page stays a prayer-times page. */
-export const MAX_LINKS = 12;
+export const MAX_CHOSEN = 12;
 
 // ── The link an admin pastes ─────────────────────────────────────────────────
 
@@ -176,13 +180,14 @@ export interface Campaign {
  *
  * Cross-app content is untrusted content, whatever its provenance. `javascript:` and `data:`
  * are the two that matter, and a relative path is resolved against the DONATIONS base rather
- * than ours, since that is where it was written.
+ * than ours, since that is where it was written. Donations stores an uploaded picture as
+ * `/uploads/…` from its OWN root, which behind the tunnel is `/donations`, not the hostname's.
  */
 export function safeImage(raw: string | undefined, base: string): string {
   const v = (raw ?? '').trim();
   if (!v) return '';
   try {
-    const u = new URL(v, `${base}/`);
+    const u = new URL(v.startsWith('/uploads/') ? `${base}${v}` : v, `${base}/`);
     return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : '';
   } catch {
     return '';
@@ -191,6 +196,41 @@ export function safeImage(raw: string | undefined, base: string): string {
 
 const clean = (s: string | undefined, max: number): string => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const money = (n: number | undefined): number => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : 0);
+
+/** The one place another app's appeal becomes ours, whichever way it arrived. */
+function toCampaign(c: z.infer<typeof PublicCampaign>, slug: string, base: string): Campaign {
+  return {
+    slug,
+    title: clean(c.title, 120) || slug,
+    type: clean(c.type, 40),
+    description: clean(c.description, 300),
+    coverImage: safeImage(c.coverImage, base),
+    goalAmount: money(c.goalAmount),
+    raised: money(c.raised),
+    currency: /^[A-Za-z]{3}$/.test(c.currency ?? '') ? (c.currency as string).toUpperCase() : '',
+    allowMonthly: c.allowMonthly === true,
+    masjidName: clean(c.masjidName, 120),
+    // Absent means yes. An older Donations that predates the field is working fine, and
+    // defaulting to "not ready" would hide every appeal on it.
+    ready: c.ready !== false,
+    readyReason: clean(c.readyReason, 300),
+    testMode: c.testMode === true,
+  };
+}
+
+/** Why an appeal cannot take a donation, for the admin. Donations sends a code, not a sentence. */
+export function describeNotReady(reason: string): string {
+  switch (reason) {
+    case 'no-account':
+      return 'The payment account this appeal uses isn’t available. Choose another one for it in OpenMasjid Donations.';
+    case 'not-configured':
+      return 'Payments aren’t fully set up for this appeal. Finish setting them up in OpenMasjid Donations.';
+    case 'unreachable':
+      return 'OpenMasjid Donations couldn’t check whether this appeal can take payments just now. This usually clears on its own.';
+    default:
+      return 'This appeal isn’t accepting donations at the moment. Check it in OpenMasjid Donations.';
+  }
+}
 
 // ── Why it did not work ──────────────────────────────────────────────────────
 
@@ -394,32 +434,124 @@ export async function fetchCampaign(link: Link): Promise<FetchResult> {
       log.debug(`not a campaign payload at ${url}`);
       return { load: KEEP, problem: { kind: 'body' } };
     }
-    const c = parsed.data;
-
-    return { load: loaded({
-      slug: link.slug,
-      title: clean(c.title, 120) || link.slug,
-      type: clean(c.type, 40),
-      description: clean(c.description, 300),
-      coverImage: safeImage(c.coverImage, link.base),
-      goalAmount: money(c.goalAmount),
-      raised: money(c.raised),
-      currency: /^[A-Za-z]{3}$/.test(c.currency ?? '') ? (c.currency as string).toUpperCase() : '',
-      allowMonthly: c.allowMonthly === true,
-      masjidName: clean(c.masjidName, 120),
-      // Absent means yes. An older Donations that predates the field is working fine, and
-      // defaulting to "not ready" would hide every appeal on it.
-      ready: c.ready !== false,
-      readyReason: clean(c.readyReason, 300),
-      testMode: c.testMode === true,
-    }), problem: null };
+    return { load: loaded(toCampaign(parsed.data, link.slug, link.base)), problem: null };
   } catch {
     // Malformed JSON — an HTML error page from something in front of Donations, most often.
     return { load: KEEP, problem: { kind: 'body' } };
   }
 }
 
+// ── The Donations on this box ────────────────────────────────────────────────
+
+/**
+ * One appeal from `donations/appeals/list`. An appeal switched off in Donations arrives as
+ * `{ id, slug, title, type, active: false }` and nothing else.
+ *
+ * `active` is the one field that fails SHUT: anything but a real `true` is treated as switched
+ * off, because the cost of the other mistake is a hidden appeal on a congregation's phones.
+ */
+const FabricAppeal = z.object({
+  id: z.string().min(1).max(200),
+  slug: z.string().min(1).max(200),
+  title: z.string().max(300).optional().catch(undefined),
+  type: z.string().max(40).optional().catch(undefined),
+  active: z.boolean().catch(false),
+  description: z.string().max(4000).optional().catch(undefined),
+  image: z.string().max(4000).optional().catch(undefined),
+  url: z.string().max(4000).optional().catch(undefined),
+  goalAmount: z.number().optional().catch(undefined),
+  raised: z.number().optional().catch(undefined),
+  allowMonthly: z.boolean().optional().catch(undefined),
+  ready: z.boolean().optional().catch(undefined),
+  readyReason: z.string().max(500).optional().catch(undefined),
+  testMode: z.boolean().optional().catch(undefined),
+});
+
+const FabricList = z.object({
+  v: z.literal(1),
+  online: z.boolean(),
+  publicBaseUrl: z.string().max(2000).catch(''),
+  currency: z.string().max(10).optional().catch(undefined),
+  truncated: z.boolean().catch(false),
+  /** Rows are parsed one at a time, so a single odd one costs itself and not the list. */
+  appeals: z.array(z.unknown()).max(1000),
+});
+
+interface Appeal {
+  id: string;
+  active: boolean;
+  /** The donor page, or '' when there is no address a phone outside could open. */
+  url: string;
+  campaign: Campaign;
+}
+
+interface Feed {
+  /** '' when Donations is not shared over the internet. */
+  base: string;
+  appeals: Appeal[];
+  /** False when Donations had more than it sent, or sent a row we could not read. An appeal
+   *  missing from a list like that has NOT been deleted. */
+  complete: boolean;
+}
+
+/** An https address with no trailing slash, spelled the way `parseShareLink` spells a base. */
+function publicHttps(raw: string | undefined): string {
+  try {
+    const u = new URL(raw ?? '');
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return `${u.origin}${u.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function parseFeed(raw: unknown): Feed | null {
+  const r = FabricList.safeParse(raw);
+  if (!r.success) return null;
+  const base = r.data.online ? publicHttps(r.data.publicBaseUrl) : '';
+  const appeals: Appeal[] = [];
+  for (const item of r.data.appeals) {
+    const row = FabricAppeal.safeParse(item);
+    if (!row.success) continue;
+    const a = row.data;
+    appeals.push({
+      id: a.id,
+      active: a.active,
+      url: base && publicHttps(a.url),
+      campaign: toCampaign({ ...a, coverImage: a.image, currency: r.data.currency }, a.slug, base),
+    });
+  }
+  return { base, appeals, complete: !r.data.truncated && appeals.length === r.data.appeals.length };
+}
+
+const NOT_SHARED =
+  'Donations isn’t shared over the internet yet, so nobody can open these appeals yet. Turn it on for Donations in OpenMasjidOS. Your choices are saved and will appear by themselves.';
+
+/** Donations is not on this box, or is too old to share its appeals. The platform gives the same
+ *  answer for both, so one sentence has to cover both. A settled answer, not an outage. */
+const ABSENT = new Set(['not_granted', 'target_not_installed']);
+
+/**
+ * What the admin is told when the list could not be read.
+ *
+ * `BrokerFailure.admin` is not used: those sentences are about Display and prayer times.
+ */
+export function describeSource(f: Pick<BrokerFailure, 'code' | 'retryable'>): string {
+  if (ABSENT.has(f.code)) return 'To choose appeals here, install OpenMasjid Donations on this box, or update it if you already have it.';
+  if (f.code === 'not_embedded') return 'This app isn’t running under OpenMasjidOS, so appeals are added by link.';
+  if (f.code === 'target_unreachable') return 'OpenMasjid Donations isn’t running just now. Check it in your OpenMasjidOS dashboard. We’ll keep trying.';
+  if (f.code === 'unreachable') return 'We couldn’t reach OpenMasjidOS to ask for your appeals. We’ll keep trying.';
+  if (f.retryable) return 'OpenMasjid Donations isn’t answering just now. We’ll keep trying.';
+  return 'OpenMasjid Donations sent something this app doesn’t understand. Updating both apps usually fixes this.';
+}
+
 // ── The masjid's list ────────────────────────────────────────────────────────
+
+/** What the admin chose: an appeal in the Donations on this box, or a link to one elsewhere. */
+export type Choice = { id: string } | { link: Link };
+
+/** What makes two choices the same one. */
+export const choiceKey = (c: Choice): string => ('id' in c ? `id:${c.id}` : linkUrl(c.link));
 
 /** What a musalli's phone is given. No health, no reasons, no test-mode flag — those are the
  *  admin's business, and a tile is either shown or it is not. */
@@ -436,15 +568,19 @@ export interface PublicTile {
   href: string;
 }
 
-export type Health = 'ok' | 'gone' | 'unreachable';
+export type Health = 'ok' | 'gone' | 'off' | 'unreachable';
 
-/** One row of the admin's list: the link, and the truth about it. */
+/** One row of the admin's list, and the truth about it. */
 export interface AdminCampaign {
+  /** The appeal's id in Donations, or '' for a pasted link (whose identity is `url`). */
+  id: string;
+  /** The donor page. '' when Donations has no public address for it yet. */
   url: string;
-  slug: string;
   title: string;
   health: Health;
-  /** Set when Donations says the appeal cannot take a donation right now — their words. */
+  /** Would this be on a phone, if it is chosen? */
+  canShow: boolean;
+  /** Set when the appeal exists but cannot take a donation right now. */
   notReady: string;
   /** When `health` is 'unreachable': what actually went wrong, in plain words. */
   why: string;
@@ -452,11 +588,30 @@ export interface AdminCampaign {
   detail: string;
   testMode: boolean;
   localOnly: boolean;
+  goalAmount: number;
+  raised: number;
+  currency: string;
+}
+
+export interface AdminView {
+  /** Why the appeals on this box could not be listed or opened. `code` is '' when all is well. */
+  source: { code: string; message: string };
+  /** Chosen, in the order phones show them. */
+  items: AdminCampaign[];
+  /** In Donations and switched on there, but not chosen. */
+  available: AdminCampaign[];
+  /** Donations has more appeals than it could list. */
+  truncated: boolean;
+  max: number;
 }
 
 export class Campaigns {
-  private links: Link[];
-  /** One cache per slug, keyed by the full URL so re-pasting a link under a different base is a
+  private chosen: Choice[];
+  /** `null` is a settled "there is no Donations to ask", which must not keep old tiles up. */
+  private readonly feed = new Cached<Feed | null>(() => this.fetchFeed(), TTL_MS, TTL_MS);
+  /** Why the last list failed; null when it worked. */
+  private failure: BrokerFailure | null = null;
+  /** One cache per link, keyed by the full URL so re-pasting a link under a different base is a
    *  different entry rather than a silently shared one. */
   private cache = new Map<string, Cached<Campaign | null>>();
   /** The last reason a link did not load, keyed the same way. Not in `Cached` because it is
@@ -464,23 +619,28 @@ export class Campaigns {
   private problems = new Map<string, Problem | null>();
 
   constructor(private readonly store: Store) {
-    this.links = this.read();
+    this.chosen = this.read();
   }
 
-  private read(): Link[] {
-    const raw = this.store.getJson<unknown>(KEY_LINKS, []);
-    if (!Array.isArray(raw)) return [];
-    const out: Link[] = [];
+  private read(): Choice[] {
+    const saved = this.store.getJson<unknown>(KEY_CHOSEN, null);
+    const old = this.store.getJson<unknown>(KEY_LINKS, []);
+    const raw: unknown[] = Array.isArray(saved) ? saved : Array.isArray(old) ? old.map((link: unknown) => ({ link })) : [];
+    const out: Choice[] = [];
     for (const item of raw) {
-      const r = typeof item === 'string' ? parseShareLink(item) : { ok: false as const, error: '' };
-      if (r.ok) out.push(r.link);
+      const { id, link } = (item ?? {}) as { id?: unknown; link?: unknown };
+      if (typeof id === 'string' && id) out.push({ id });
+      else if (typeof link === 'string') {
+        const r = parseShareLink(link);
+        if (r.ok) out.push({ link: r.link });
+      }
     }
-    return out.slice(0, MAX_LINKS);
+    return out.slice(0, MAX_CHOSEN);
   }
 
-  /** The links as stored — used by the admin screen, and to seed the text area. */
-  list(): Link[] {
-    return [...this.links];
+  /** The choices as stored, in order. */
+  list(): Choice[] {
+    return [...this.chosen];
   }
 
   /**
@@ -488,16 +648,57 @@ export class Campaigns {
    *
    * Whole-list rather than add/remove/move, because the order IS the setting and three
    * endpoints that each mutate it would need to agree about what happens when two of them race.
-   * The caller has already parsed each line, so this takes links rather than text.
    */
-  set(links: Link[]): void {
-    this.links = links.slice(0, MAX_LINKS);
-    this.store.setJson(KEY_LINKS, this.links.map(linkUrl));
+  set(chosen: Choice[]): void {
+    this.save(chosen.slice(0, MAX_CHOSEN));
+    // A link pasted for an appeal on this very box is the same appeal, so it becomes one now
+    // rather than at the next poll — but only on the word of a list that is current.
+    const feed = this.failure ? null : this.feed.peek().value;
+    if (feed) this.adoptLinks(feed);
+  }
+
+  private save(chosen: Choice[]): void {
+    this.chosen = chosen;
+    this.store.setJson(KEY_CHOSEN, chosen.map((c) => ('id' in c ? c : { link: linkUrl(c.link) })));
     // Drop caches for links that are no longer listed, so removing and re-adding an appeal
     // re-checks it rather than showing whatever was last seen.
-    const live = new Set(this.links.map(linkUrl));
+    const live = new Set(chosen.map(choiceKey));
     for (const key of [...this.cache.keys()]) if (!live.has(key)) this.cache.delete(key);
     for (const key of [...this.problems.keys()]) if (!live.has(key)) this.problems.delete(key);
+  }
+
+  private async fetchFeed(): Promise<Load<Feed | null>> {
+    const res = await brokerCall('donations', 'appeals', 'list', {}, parseFeed);
+    if (!res.ok) {
+      this.failure = res.failure;
+      return ABSENT.has(res.failure.code) ? loaded(null) : KEEP;
+    }
+    this.failure = null;
+    this.adoptLinks(res.data);
+    return loaded(res.data);
+  }
+
+  /**
+   * Turn a saved link to an appeal on this box into that appeal.
+   *
+   * This is how a masjid that pasted links before `donations/appeals` existed moves over: with no
+   * step to take, in the same order. Only an exact match on BOTH the address Donations reports
+   * for itself and the slug counts. Anything else stays a link and goes on working as one.
+   */
+  private adoptLinks(feed: Feed): void {
+    if (!feed.base) return;
+    const ids = new Map(feed.appeals.map((a) => [a.campaign.slug, a.id]));
+    const next = new Map<string, Choice>();
+    let changed = false;
+    for (const c of this.chosen) {
+      const id = 'link' in c && c.link.base === feed.base ? ids.get(c.link.slug) : undefined;
+      const choice = id ? { id } : c;
+      if (id) changed = true;
+      if (!next.has(choiceKey(choice))) next.set(choiceKey(choice), choice);
+    }
+    if (!changed) return;
+    this.save([...next.values()]);
+    log.info('saved appeal links now follow OpenMasjid Donations directly');
   }
 
   private entryFor(link: Link): Cached<Campaign | null> {
@@ -514,80 +715,124 @@ export class Campaigns {
     return c;
   }
 
-  /** Fetch every listed appeal, in parallel, never throwing. */
-  private async all(): Promise<{ link: Link; value: Campaign | null | undefined; ever: boolean }[]> {
-    return Promise.all(
-      this.links.map(async (link) => {
-        const e = await this.entryFor(link).get();
-        return { link, value: e.value, ever: e.at > 0 };
-      }),
-    );
+  /** Force a re-check of everything — the admin has just fixed something in Donations. */
+  async refresh(): Promise<void> {
+    this.feed.invalidate();
+    for (const c of this.chosen) if ('link' in c) this.entryFor(c.link).invalidate();
+    await this.rows();
   }
 
-  /** Force a re-check of every appeal — the admin has just fixed something in Donations. */
-  async refresh(): Promise<void> {
-    for (const link of this.links) this.entryFor(link).invalidate();
-    await this.all();
+  /** Everything chosen, in order, as the admin's row and (when it can be shown) the phone's tile.
+   *  Never throws. */
+  private async rows(): Promise<{ feed: Feed | null | undefined; rows: { admin: AdminCampaign; tile: PublicTile | null }[] }> {
+    // First, because it may turn some of the links into ids.
+    const feed = (await this.feed.get()).value;
+    const rows = await Promise.all(this.chosen.map((c) => ('id' in c ? this.fabricRow(c.id, feed) : this.linkRow(c.link))));
+    return { feed, rows };
+  }
+
+  private fabricRow(id: string, feed: Feed | null | undefined) {
+    const a = feed?.appeals.find((x) => x.id === id);
+    if (a) return row({ id, url: a.url, health: a.active ? 'ok' : 'off' }, a.campaign);
+    if (feed?.complete) return row({ id, health: 'gone' }, null);
+    const why = feed
+      ? 'OpenMasjid Donations didn’t include this appeal in its list, so we can’t show it just now. Your choice is saved.'
+      : 'We can’t read this appeal until OpenMasjid Donations answers. Your choice is saved.';
+    return row({ id, health: 'unreachable', why }, null);
+  }
+
+  private async linkRow(link: Link) {
+    const url = linkUrl(link);
+    const { value, at } = await this.entryFor(link).get();
+    // A value we have never had AND a live failure is "unreachable". A value that loaded and
+    // came back null is "gone" — the two must not merge, and neither may borrow the other's
+    // explanation.
+    const health: Health = value ? 'ok' : at > 0 ? 'gone' : 'unreachable';
+    const problem = health === 'unreachable' ? this.problems.get(url) : null;
+    return row(
+      {
+        url,
+        title: link.slug,
+        health,
+        why: problem ? describeProblem(problem) : '',
+        detail: problem ? problemDetail(problem) : '',
+        localOnly: isLocalOnly(link),
+      },
+      value ?? null,
+    );
   }
 
   /**
    * The tiles a musalli sees.
    *
-   * Two things are dropped: an appeal Donations says is **gone**, and one it says is **not
-   * ready** to take a donation. Both leave silently and are named loudly in the admin panel —
-   * a tile that leads to "this appeal isn't available" has spent the one tap a musalli was
+   * Dropped: an appeal that is gone, switched off, or **not ready** to take a donation, and every
+   * appeal on this box while Donations has no public address. All leave silently and are named
+   * loudly in the admin panel — a tile that leads nowhere has spent the one tap a musalli was
    * going to give it, and a QR code on a noticeboard is not a place to find that out.
    *
    * A test-mode appeal is NOT dropped. The masjid chose to feature it, Donations' own page
    * badges it clearly, and the admin is warned here — deciding for them would be a step too far.
    */
   async publicTiles(): Promise<PublicTile[]> {
-    const rows = await this.all();
-    const out: PublicTile[] = [];
-    for (const { link, value } of rows) {
-      if (!value || !value.ready) continue;
-      out.push({
-        slug: value.slug,
-        title: value.title,
-        description: value.description,
-        coverImage: value.coverImage,
-        goalAmount: value.goalAmount,
-        raised: value.raised,
-        currency: value.currency,
-        allowMonthly: value.allowMonthly,
-        href: linkUrl(link),
-      });
-    }
-    return out;
+    if (this.chosen.length === 0) return []; // nothing to show, so nothing to ask
+    return (await this.rows()).rows.flatMap((r) => (r.tile ? [r.tile] : []));
   }
 
-  /** The admin's list, with every reason a tile is not on a phone. */
-  async adminList(): Promise<AdminCampaign[]> {
-    const rows = await this.all();
-    return rows.map(({ link, value, ever }) => {
-      const key = linkUrl(link);
-      const problem = this.problems.get(key) ?? null;
-      // A value we have never had AND a live failure is "unreachable". A value that loaded and
-      // came back null is "gone" — the two must not merge, and neither may borrow the other's
-      // explanation.
-      const health: Health = value ? 'ok' : ever ? 'gone' : 'unreachable';
-      return {
-        url: key,
-        slug: link.slug,
-        title: value?.title ?? link.slug,
-        health,
-        notReady: value && !value.ready ? value.readyReason || 'This appeal isn’t accepting donations at the moment.' : '',
-        why: health === 'unreachable' && problem ? describeProblem(problem) : '',
-        detail: health === 'unreachable' && problem ? problemDetail(problem) : '',
-        testMode: value?.testMode === true,
-        localOnly: isLocalOnly(link),
-      };
-    });
-  }
-
-  /** For the admin panel's summary line, without fetching anything. */
-  count(): number {
-    return this.links.length;
+  /** The admin's screen: what is chosen, what else there is, and every reason something is hidden. */
+  async adminView(): Promise<AdminView> {
+    const { feed, rows } = await this.rows();
+    const ids = new Set(this.chosen.map((c) => ('id' in c ? c.id : '')));
+    let source = { code: '', message: '' };
+    if (this.failure) {
+      const kept = feed ? ' Until then, phones keep showing the last appeals it sent.' : '';
+      source = { code: this.failure.code, message: describeSource(this.failure) + kept };
+    } else if (feed && !feed.base && feed.appeals.length > 0) source = { code: 'not_shared', message: NOT_SHARED };
+    return {
+      source,
+      items: rows.map((r) => r.admin),
+      available: (feed?.appeals ?? [])
+        .filter((a) => a.active && !ids.has(a.id))
+        .map((a) => row({ id: a.id, url: a.url, health: 'ok' }, a.campaign).admin),
+      truncated: feed?.complete === false,
+      max: MAX_CHOSEN,
+    };
   }
 }
 
+/** One appeal, as the admin's row and the phone's tile. Built together so that what the panel
+ *  says is showing and what a phone gets can never disagree. */
+function row(at: Partial<AdminCampaign> & { health: Health }, c: Campaign | null): { admin: AdminCampaign; tile: PublicTile | null } {
+  const url = at.url ?? '';
+  const canShow = at.health === 'ok' && !!c?.ready && !!url;
+  return {
+    admin: {
+      id: '',
+      why: '',
+      detail: '',
+      localOnly: false,
+      ...at,
+      url,
+      title: c?.title ?? at.title ?? 'An appeal from Donations',
+      canShow,
+      notReady: at.health === 'ok' && c && !c.ready ? describeNotReady(c.readyReason) : '',
+      testMode: c?.testMode === true,
+      goalAmount: c?.goalAmount ?? 0,
+      raised: c?.raised ?? 0,
+      currency: c?.currency ?? '',
+    },
+    tile:
+      canShow && c
+        ? {
+            slug: c.slug,
+            title: c.title,
+            description: c.description,
+            coverImage: c.coverImage,
+            goalAmount: c.goalAmount,
+            raised: c.raised,
+            currency: c.currency,
+            allowMonthly: c.allowMonthly,
+            href: url,
+          }
+        : null,
+  };
+}

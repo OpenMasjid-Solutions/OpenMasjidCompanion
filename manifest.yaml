@@ -36,9 +36,9 @@ description: |
     time, on your masjid's own clock.
   - **A Qibla compass**, from the phone's own location — which never leaves the
     phone and is never stored.
-  - **Your appeals, in the app** — paste the share link of any appeal from
-    **OpenMasjid Donations** and it appears as a tile with its progress. Tapping
-    **Donate** opens your Donations page to give; this app never handles money.
+  - **Your appeals, in the app** — turn on any appeal from **OpenMasjid Donations** and
+    it appears as a tile with its progress. Tapping **Donate** opens your Donations
+    page to give; this app never handles money.
   - **Your contact details** under your prayer times — phone, email, address, website
     and links to WhatsApp, Instagram, Facebook, X, YouTube or Telegram. Fill in as
     much or as little as you like; anything blank is simply not shown.
@@ -56,7 +56,7 @@ description: |
   plainly instead of showing a link that cannot work.
 
   **Nothing to fill in at install.** Open it and set it up inside: pick your
-  timetable, paste your appeals, name the app and choose its icon, then print the
+  timetable, turn on your appeals, name the app and choose its icon, then print the
   poster.
 
 # ── OpenMasjidOS Fabric ───────────────────────────────────────────────────────
@@ -96,6 +96,10 @@ tunnel: true
 fabric:
   consumes:
     - display/timetable
+    # The masjid's appeals from OpenMasjid Donations (method `list`, read-only): titles,
+    # progress and the public donor link, never a donor or a payment. Optional: without
+    # Donations on the box the admin can still add an appeal elsewhere by its link.
+    - donations/appeals
 # Admin alerts (platform v0.41.0+): each declared id gets its own Email/Webhook on-off in
 # OpenMasjidOS → Settings → Alerts, which the admin owns and this app can neither read nor
 # change — `disabled_by_admin` is a normal answer, not an error. Every alert here goes to
@@ -120,7 +124,7 @@ alerts:
 #   browser secure context. This app takes none. Its HTTPS comes from the Cloudflare
 #   tunnel, which is where a musalli reaches it.
 # NO `stripe:` — this app never touches money. Giving happens on the OpenMasjid
-#   Donations page; we read public campaign metadata and link out.
+#   Donations page; we read public appeal details and link out.
 # NO `email:`, `whatsapp:`, `notifications:` — the only notifications here are web push
 #   from this app to a musalli's own phone, self-hosted with our own VAPID keys, and the
 #   only thing that reaches the admin is an `alerts:` entry above.

@@ -121,7 +121,7 @@ test('the capabilities declared are exactly the ones this app uses', () => {
   assert.equal(manifest.sso, true, 'the admin panel signs in with the dashboard login');
   assert.equal(manifest.domain, true, 'the webmanifest, the QR and the push origin all need our public URL');
   assert.equal(manifest.tunnel, true, "an installable PWA reached by QR code has no meaning without it");
-  assert.deepEqual(manifest.fabric, { consumes: ['display/timetable'] });
+  assert.deepEqual(manifest.fabric, { consumes: ['display/timetable', 'donations/appeals'] });
 });
 
 test('the deliberate ABSENCES are still absent — each one is load-bearing', () => {

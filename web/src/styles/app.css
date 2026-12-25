@@ -1487,19 +1487,26 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* ── Appeals (admin) ─────────────────────────────────────────────────────────
- * A textarea of links, then the truth about each one. The list below is the point of the
- * screen: an appeal that quietly stopped showing on phones has to say so HERE. */
+ * A switch per appeal, and the truth about each one: an appeal that quietly stopped showing on
+ * phones has to say so HERE. */
 .textarea { resize: vertical; min-block-size: 5rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85rem; line-height: 1.6; }
 
-.appeal-list { list-style: none; margin: 0.9rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.appeal-head { margin: 1.1rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--color-ink-muted); }
+.appeal-list { list-style: none; margin: 0.5rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 
 .appeal-row {
+  /* The controls drop under the words when there is no room beside them, on a phone. */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem;
   padding: 0.7rem 0.85rem;
   border-radius: 0.7rem;
   background: color-mix(in srgb, var(--color-surface) 55%, transparent);
   border: 1px solid var(--color-border);
 }
-.appeal-row__main { min-width: 0; }
+.appeal-row__main { flex: 1 1 14rem; min-width: 0; }
+.appeal-row__controls { display: flex; align-items: center; gap: 0.4rem; margin-inline-start: auto; }
+.appeal-row__controls > .toggle { margin-inline: 0.5rem 0.3rem; }
+.appeal-row__move { inline-size: 2.75rem; padding: 0; }
+.appeal-row__raised { margin-block-start: 0.15rem; font-size: 0.83rem; color: var(--color-ink-muted); }
 .appeal-row__title { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-weight: 600; font-size: 0.95rem; }
 .appeal-row__url {
   display: inline-flex; align-items: center; gap: 0.25rem;
@@ -1525,6 +1532,11 @@ h1, h2, h3, p { margin: 0; }
   color: var(--color-ink-faint);
   overflow-wrap: anywhere;
 }
+
+.appeal-link { margin-block: 1.1rem 0; }
+.appeal-link .field { margin-block: 0.9rem 0; }
+.appeal-link__row { display: flex; gap: 0.5rem; }
+.appeal-link__row > .input { flex: 1; min-width: 0; }
 
 /* ── Prayer reminders (musalli sheet) ────────────────────────────────────────
  * A sheet rather than the install dialog's card: this one has choices in it, so it wants the
