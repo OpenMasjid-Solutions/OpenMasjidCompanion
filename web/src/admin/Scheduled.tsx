@@ -14,16 +14,17 @@
  *  - **Every schedule shows when it will next go out**, computed by the server in the masjid's
  *    own zone. It is the only thing on the page that would catch "I meant Thursday" before four
  *    hundred phones do.
- *  - **Pause is offered before delete**, because a masjid's Ramadan notice should be able to
+ *  - **There is a switch as well as delete**, because a masjid's Ramadan notice should be able to
  *    come back next year without being retyped.
  *  - **It needs a timetable**, and says so rather than offering a time picker it could not
  *    honour: the masjid's IANA zone comes from Display's payload and there is no honest fallback
  *    for not knowing which hour "20:00" means (server/src/schedules.ts).
  */
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Check, Pause, Play, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { CalendarClock, Check, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { Card, Toggle } from './Card';
 import { describeNext, describeSchedule, prettyTime, weekdayNames, type Repeat } from './scheduleText';
 
 interface Schedule {
@@ -89,17 +90,10 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
   };
 
   return (
-    <div className="announce">
-      <h3 className="announce__title">
-        <CalendarClock size={16} aria-hidden="true" />
-        Set one to send itself
-      </h3>
-      <p className="hint">
-        A notice that goes out on its own &mdash; every Friday morning before Jumuʿah, every night in Ramadan, or once
-        on a date you choose. It reaches the same phones a one-off announcement does, and anyone who has turned notices
-        off still doesn&rsquo;t get it.
-      </p>
-
+    <Card
+      title="Scheduled announcements"
+      sub="A notice that sends itself: once, every day, or on the days you pick. Phones with announcements off don’t get it."
+    >
       {error && <p className="form-error">{error}</p>}
 
       {!data ? (
@@ -107,13 +101,10 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
           <span className="spinner" />
         </p>
       ) : !data.timezone ? (
-        <div style={{ marginBlockStart: '0.7rem' }}>
-          <Note tone="warn">
-            Scheduling needs your prayer timetable first &mdash; that is where this app learns which timezone your
-            masjid is in. Without it, &ldquo;8&nbsp;pm&rdquo; could mean any hour of the day, so nothing is scheduled
-            rather than something being sent at the wrong one.
-          </Note>
-        </div>
+        <Note tone="warn">
+          Choose a prayer timetable first, under Prayer times &amp; masjid. That tells the app your masjid&rsquo;s time
+          zone.
+        </Note>
       ) : (
         <>
           {data.schedules.length > 0 && (
@@ -133,15 +124,12 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
                     )}
                   </div>
                   <div className="sched__acts">
-                    <button
-                      className="icon-btn"
-                      onClick={() => void act('/api/admin/announcements/update', { id: s.id, enabled: !s.enabled })}
+                    <Toggle
+                      checked={s.enabled}
+                      onChange={(enabled) => void act('/api/admin/announcements/update', { id: s.id, enabled })}
+                      label={`Send: ${s.text}`}
                       disabled={busy}
-                      aria-label={s.enabled ? `Pause: ${s.text}` : `Resume: ${s.text}`}
-                      title={s.enabled ? 'Pause' : 'Resume'}
-                    >
-                      {s.enabled ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                    </button>
+                    />
                     <button
                       className="icon-btn"
                       onClick={() => void act('/api/admin/announcements/delete', { id: s.id })}
@@ -158,11 +146,7 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
           )}
 
           {data.schedules.length >= data.max ? (
-            <div style={{ marginBlockStart: '0.7rem' }}>
-              <Note tone="warn">
-                That is as many standing announcements as this app will hold ({data.max}). Delete one to add another.
-              </Note>
-            </div>
+            <Note tone="warn">You have reached the limit of {data.max}. Delete one to add another.</Note>
           ) : (
             <NewSchedule data={data} onAdded={async () => {
               await load();
@@ -171,7 +155,7 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
           )}
         </>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -348,7 +332,7 @@ function NewSchedule({ data, onAdded }: { data: Listing; onAdded: () => Promise<
         </div>
       </div>
 
-      {outcome && <p className="muted card-body">{outcome}</p>}
+      {outcome && <p className="card-body">{outcome}</p>}
 
       {!confirming ? (
         <div className="card-actions">
@@ -369,7 +353,7 @@ function NewSchedule({ data, onAdded }: { data: Listing; onAdded: () => Promise<
               {data.audience === 0
                 ? ', to whoever has notifications on when it comes round. Nobody does yet.'
                 : `, to about ${data.audience} phone${data.audience === 1 ? '' : 's'}`}
-              {data.audience === 0 ? '' : repeat === 'once' ? '.' : ' — and again every time it comes round, until you pause it.'}
+              {data.audience === 0 ? '' : repeat === 'once' ? '.' : ' — and again every time it comes round, until you turn it off.'}
             </span>
           </p>
           <blockquote className="announce__quote">{body}</blockquote>

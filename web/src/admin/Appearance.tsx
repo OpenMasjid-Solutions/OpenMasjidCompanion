@@ -10,10 +10,10 @@
  * WHICH of those it came from, and override it if it picked wrong.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ImageUp, RotateCcw, Smartphone } from 'lucide-react';
+import { ImageUp, RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { withBase } from '../base';
-import { Note } from '../ui';
+import { Card } from './Card';
 
 export interface PwaStatus {
   appName: string;
@@ -71,89 +71,69 @@ export function Appearance({ status, onChanged }: { status: PwaStatus; onChanged
   };
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <Smartphone size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <h2 className="section-title">On a musalli&rsquo;s phone</h2>
-          <p className="card-body">
-            When someone adds this to their home screen, this is the name and icon they keep. It should be your masjid,
-            not ours.
-          </p>
-
-          <div className="home-preview">
-            <img
-              className="home-preview__icon"
-              src={`${withBase('/api/public/icon/192.png')}?v=${preview}`}
-              width={60}
-              height={60}
-              alt="Your app icon"
-            />
-            <div className="home-preview__label">{status.effectiveName}</div>
-          </div>
-
-          <p className="hint" style={{ marginBlockStart: '0.6rem' }}>
-            The icon currently comes from <b>{WHERE[status.icon.source]}</b>.
-          </p>
-
-          <div className="field" style={{ marginBlockStart: '0.9rem' }}>
-            <label className="label" htmlFor="appname">
-              App name
-            </label>
-            <input
-              id="appname"
-              className="input"
-              value={name}
-              maxLength={60}
-              placeholder={status.effectiveName}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <p className="hint">
-              Leave this empty to follow your masjid&rsquo;s name from OpenMasjid Display, so renaming it there is enough.
-            </p>
-          </div>
-
-          {error && <p className="form-error">{error}</p>}
-
-          <div className="card-actions">
-            <button className="btn btn--primary" onClick={() => void saveName()} disabled={!!saving || name === status.appName}>
-              {saving === 'name' ? <span className="spinner" /> : 'Save name'}
-            </button>
-
-            <input
-              ref={file}
-              type="file"
-              accept="image/png"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void upload(f);
-                e.target.value = '';
-              }}
-            />
-            <button className="btn" onClick={() => file.current?.click()} disabled={!!saving}>
-              {saving === 'icon' ? <span className="spinner" /> : <ImageUp size={15} aria-hidden="true" />}
-              Upload an icon
-            </button>
-
-            {status.icon.hasUpload && (
-              <button className="btn" onClick={() => void reset()} disabled={!!saving}>
-                {saving === 'reset' ? <span className="spinner" /> : <RotateCcw size={15} aria-hidden="true" />}
-                Use my masjid logo instead
-              </button>
-            )}
-          </div>
-
-          <div style={{ marginBlockStart: '0.8rem' }}>
-            <Note>
-              A square PNG, at least 512 pixels each way. It&rsquo;s cropped to a square and resized here, and Android may
-              round the corners &mdash; so keep anything important away from the edges.
-            </Note>
-          </div>
-        </div>
+    <Card title="App name and icon" sub="What people see on their home screen.">
+      <div className="home-preview">
+        <img
+          className="home-preview__icon"
+          src={`${withBase('/api/public/icon/192.png')}?v=${preview}`}
+          width={60}
+          height={60}
+          alt="Your app icon"
+        />
+        <div className="home-preview__label">{status.effectiveName}</div>
       </div>
-    </section>
+
+      <p className="hint" style={{ marginBlockStart: '0.6rem' }}>
+        The icon is <b>{WHERE[status.icon.source]}</b>. To change it, use a square PNG at least 512 pixels wide.
+      </p>
+
+      <div className="field" style={{ marginBlockStart: '0.9rem' }}>
+        <label className="label" htmlFor="appname">
+          App name
+        </label>
+        <input
+          id="appname"
+          className="input"
+          value={name}
+          maxLength={60}
+          placeholder={status.effectiveName}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <p className="hint">
+          Leave empty to use your masjid&rsquo;s name from OpenMasjid Display.
+        </p>
+      </div>
+
+      {error && <p className="form-error">{error}</p>}
+
+      <div className="card-actions">
+        <button className="btn btn--primary" onClick={() => void saveName()} disabled={!!saving || name === status.appName}>
+          {saving === 'name' ? <span className="spinner" /> : 'Save name'}
+        </button>
+
+        <input
+          ref={file}
+          type="file"
+          accept="image/png"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void upload(f);
+            e.target.value = '';
+          }}
+        />
+        <button className="btn" onClick={() => file.current?.click()} disabled={!!saving}>
+          {saving === 'icon' ? <span className="spinner" /> : <ImageUp size={15} aria-hidden="true" />}
+          Upload an icon
+        </button>
+
+        {status.icon.hasUpload && (
+          <button className="btn" onClick={() => void reset()} disabled={!!saving}>
+            {saving === 'reset' ? <span className="spinner" /> : <RotateCcw size={15} aria-hidden="true" />}
+            Use my masjid logo instead
+          </button>
+        )}
+      </div>
+    </Card>
   );
 }

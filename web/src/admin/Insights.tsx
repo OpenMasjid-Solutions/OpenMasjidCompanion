@@ -21,9 +21,10 @@
  *    rather than left for an admin to work out when a number looks wrong.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { ChartNoAxesColumn, RefreshCw, Smartphone } from 'lucide-react';
+import { RefreshCw, Smartphone } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { Card } from './Card';
 import type { BrowserId, Device, Mode } from '../platform';
 
 interface Breakdown {
@@ -88,35 +89,29 @@ export function Insights(): JSX.Element {
   }, [load]);
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <ChartNoAxesColumn size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">Who&rsquo;s using it</h2>
-            <button className="btn" onClick={() => void load()} disabled={busy} aria-label="Refresh the figures">
-              {busy ? <span className="spinner" /> : <RefreshCw size={14} aria-hidden="true" />}
-            </button>
-          </div>
+    <Card
+      title="Who’s using it"
+      badge={
+        <button className="btn btn--ghost btn--sm" onClick={() => void load()} disabled={busy} aria-label="Refresh the figures">
+          {busy ? <span className="spinner" /> : <RefreshCw size={14} aria-hidden="true" />}
+        </button>
+      }
+      sub="Visits to your app. Nobody is identified."
+    >
+      {error && <p className="form-error">{error}</p>}
 
-          {error && <p className="form-error">{error}</p>}
-
-          {!data ? (
-            <p className="card-body">
-              <span className="spinner" />
-            </p>
-          ) : data.total === 0 ? (
-            <p className="card-body">
-              Nothing counted yet. Once people start scanning the code on your noticeboard, this fills in.
-            </p>
-          ) : (
-            <Figures data={data} />
-          )}
-        </div>
-      </div>
-    </section>
+      {!data ? (
+        <p className="card-body">
+          <span className="spinner" />
+        </p>
+      ) : data.total === 0 ? (
+        <p className="card-body">
+          Nothing counted yet. This fills in once people start scanning your poster.
+        </p>
+      ) : (
+        <Figures data={data} />
+      )}
+    </Card>
   );
 }
 
@@ -149,15 +144,14 @@ export function Figures({ data }: { data: Breakdown }): JSX.Element {
           nothing says they are three days. */}
       {data.days < 7 && (
         <Note>
-          Only {data.days === 1 ? 'one day' : `${data.days} days`} of counting so far &mdash; give it a week
-          before reading anything into the shape of it.
+          Only {data.days === 1 ? 'one day' : `${data.days} days`} counted so far. Give it a week before
+          comparing anything.
         </Note>
       )}
 
       <p className="hint" style={{ marginBlockStart: '0.7rem' }}>
-        Each phone counts at most once a day, so one that opens it every day for a week is seven visits. This app stores
-        no name, no number and no address for anyone who opens it &mdash; only these totals, and only for 90 days. Treat
-        them as a guide rather than an audit: the page is public, so these are visits, not members.
+        Each phone counts at most once a day. No names, numbers or addresses are kept, only these totals, for 90 days.
+        The page is public, so treat them as a guide.
       </p>
     </>
   );

@@ -33,6 +33,10 @@
   --color-success: #34D399;
   --color-warning: #FBBF24;
   --color-danger: #F87171;
+  /* The same three as small TEXT, which light mode cannot write in the fills above. */
+  --color-success-ink: #34D399;
+  --color-warning-ink: #FBBF24;
+  --color-danger-ink: #F87171;
   /* Ink chosen FOR the danger fill, not for the theme — white on this red is 2.77:1 — dark ink is 7.6:1.
      Nothing in this app draws on a danger fill today (it is text only), so this is here so that
      the first filled Delete button has ink waiting rather than borrowing the theme's. That
@@ -108,8 +112,8 @@
   --color-surface-hover: rgba(2, 132, 199, 0.06);
   --color-surface-shimmer: #BAE6FD;
 
-  --color-primary: #0284C7;
-  --color-primary-hover: #0369A1;
+  --color-primary: #0369A1;
+  --color-primary-hover: #075985;
   --color-primary-muted: #BAE6FD;
   --color-primary-subtle: rgba(2, 132, 199, 0.1);
 
@@ -126,6 +130,9 @@
   --color-success: #16A34A;
   --color-warning: #D97706;
   --color-danger: #DC2626;
+  --color-success-ink: #166534;
+  --color-warning-ink: #92400E;
+  --color-danger-ink: #B91C1C;
   /* Ink chosen FOR the danger fill, not for the theme — white passes here, 4.83:1.
      Nothing in this app draws on a danger fill today (it is text only), so this is here so that
      the first filled Delete button has ink waiting rather than borrowing the theme's. That

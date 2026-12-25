@@ -1944,3 +1944,19 @@ timeout. Four things keep that away from real phones, and the third is the one t
 **Known limit:** a real phone that signs up during a flood is not known yet, so its first reminder
 can come late or be missed. An allowlist of push services would close that, and would also shut out
 any browser whose service is not on it, so it is a decision for the owner.
+
+## The admin panel took OpenMasjidOS's settings layout (after 0.3.1-dev.10)
+
+Ten cards in one column had become a page to scroll rather than one to use. It is now the platform's
+own two-column settings layout, five sections, each with an address. The styles are copied from
+`packages/ui` in OpenMasjidOS, with the two differences OpenMasjidDonations already carries (list ink
+for the wallpaper, and a switch that passes contrast in both themes).
+
+- **All five sections stay mounted.** A section that unmounts would drop a half-typed announcement.
+  The cost is that every card still loads its data when the page opens, exactly as before.
+- **The announcement cards are keyed on the timetable and Remote access.** They say what is missing,
+  and have to ask again once somebody has fixed it in another section.
+- **Remote access moves.** It is the first card until it is on, and under Advanced afterwards.
+- **The light theme's `--color-primary` is `#0369A1`.** The old `#0284C7` was too pale for small text;
+  a test in `panel.test.ts` holds it and the three `-ink` tokens to 4.5:1. Other accent colours, as
+  text in light mode, are still the family's own open question.

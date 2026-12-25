@@ -23,9 +23,10 @@
  * change a setting that was already right, and then tells them it did not work.
  */
 import { useState } from 'react';
-import { Check, Globe, RefreshCw, TriangleAlert, WifiOff } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { Card } from './Card';
 
 export interface RemoteStatus {
   configured: boolean;
@@ -60,13 +61,13 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
   // ── Standalone: no platform, and nothing to fix ────────────────────────────
   if (!status.configured) {
     return (
-      <Card icon={<Globe size={18} aria-hidden="true" />} title="Running on its own" badge={<span className="badge">Standalone</span>}>
+      <Card title="Running on its own" badge={<span className="badge">Standalone</span>}>
         <p className="card-body">
-          This app isn&rsquo;t installed through OpenMasjidOS, so it can&rsquo;t publish itself to the internet or read
-          your timetable from OpenMasjid Display. It still works as a local page.
+          This copy isn&rsquo;t running under OpenMasjidOS, so it can&rsquo;t read your prayer timetable or be opened from
+          outside your building.
         </p>
         <Note>
-          To put prayer times on people&rsquo;s phones, install Companion from the OpenMasjidOS App Store instead.
+          To put prayer times on people&rsquo;s phones, install Companion from the OpenMasjidOS app store.
         </Note>
       </Card>
     );
@@ -75,10 +76,10 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
   // ── We could not ask ───────────────────────────────────────────────────────
   if (!status.reachable) {
     return (
-      <Card icon={<WifiOff size={18} aria-hidden="true" />} title="Can’t reach OpenMasjidOS" badge={<span className="badge badge--warn">Unknown</span>}>
+      <Card title="Can’t reach OpenMasjidOS" badge={<span className="badge badge--warn">Unknown</span>}>
         <p className="card-body">
-          We couldn&rsquo;t check whether this app is shared over the internet, so this might already be set up
-          correctly. This usually means OpenMasjidOS is restarting.
+          We couldn&rsquo;t check if this app is shared over the internet, so it may already be set up. OpenMasjidOS is
+          probably restarting.
         </p>
         {error && <p className="form-error">{error}</p>}
         <div className="card-actions">
@@ -91,10 +92,9 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
   // ── On, and here is the address ────────────────────────────────────────────
   if (status.enabled) {
     return (
-      <Card icon={<Check size={18} aria-hidden="true" />} title="Shared over the internet" badge={<span className="badge badge--ok">On</span>}>
+      <Card title="Shared over the internet" badge={<span className="badge badge--ok">On</span>}>
         <p className="card-body">
-          Your app is reachable from anywhere. This is the address a musalli&rsquo;s phone will use, and the one
-          the QR code on your noticeboard will point at.
+          Phones can open the app from anywhere, at this address.
         </p>
         <p className="url-chip tnum">{status.publicUrl}</p>
         <div className="card-actions">
@@ -106,10 +106,9 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
 
   // ── Off: the blocking step ─────────────────────────────────────────────────
   return (
-    <Card icon={<TriangleAlert size={18} aria-hidden="true" />} title="Turn on Remote access" badge={<span className="badge badge--warn">Needed</span>}>
+    <Card title="Turn on Remote access" badge={<span className="badge badge--warn">Needed</span>}>
       <p className="card-body">
-        Right now a musalli&rsquo;s phone can&rsquo;t reach this app from outside your building. A QR code on the
-        noticeboard would work for nobody outside it, so nothing else here can be set up until this is on.
+        Phones outside your building can&rsquo;t open this app yet, so a poster would not work for them.
       </p>
       {/* Deliberately words, not a link. The dashboard's address is a LAN one that the browser
           reading this page may not be able to reach — sending someone to a link that times out
@@ -128,32 +127,5 @@ export function RemoteAccess({ status, onChanged }: { status: RemoteStatus; onCh
         <CheckButton />
       </div>
     </Card>
-  );
-}
-
-function Card({
-  icon,
-  title,
-  badge,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  badge?: React.ReactNode;
-  children: React.ReactNode;
-}): JSX.Element {
-  return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">{icon}</span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">{title}</h2>
-            {badge}
-          </div>
-          {children}
-        </div>
-      </div>
-    </section>
   );
 }

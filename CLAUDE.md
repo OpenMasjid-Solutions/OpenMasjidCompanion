@@ -692,16 +692,23 @@ the one secret that *does* belong on the volume; never log the private key).
 
 ## 11. Admin panel
 
-Screens (keep it this small): **Setup** (first-run wizard: tunnel check → pick timetable → paste
-campaign links → app name + icon → Share), **Home** (status: tunnel, timetable freshness,
-campaigns health, subscriber count, last push), **Who's using it** (the device/browser/installed
-breakdown — under Share on purpose, because it is the answer to "did the poster work?" and reads
-as that question only when it sits under the poster), **Timetable** (picker + preview + refresh now),
-**Donations** (link list, reorder, per-link health, test-mode warnings), **Notifications**
-(enabled state, defaults, subscriber count, "send a test notification to this device", the
-one-off announcement, and the **standing announcements** list with its next-send times),
-**Share** (QR + poster), **Settings** (app name/icon, local password management, language), and
-the account menu (version, **What's new** from the changelog, **Source code** link).
+One settings page in OpenMasjidOS's own layout (`.settings-layout`, copied from the platform's
+`packages/ui`: change it there first), with a section per address, `/admin/<id>`:
+
+- **Prayer times & masjid** (`times`, and plain `/admin`): turning on Remote access until that is
+  done, the timetable picker, contact details.
+- **Announcements & reminders** (`notices`): the one-off announcement, the **standing
+  announcements** with their next-send times, and how reminders are doing (count, test, privacy).
+- **Donation appeals** (`appeals`): link list, per-link health, test-mode warnings.
+- **Share & poster** (`share`): QR + poster, app name and icon, then **Who's using it**, which sits
+  under the poster because it is the answer to "did the poster work?".
+- **Advanced** (`advanced`): Remote access once it is on, the Near me method for an older Display,
+  the month view's Maghrib marks, the test alert.
+
+Every section stays mounted and the closed ones are `hidden`, so half-typed text survives a look at
+another. Cards, setting rows and switches come from `web/src/admin/Card.tsx`. The top bar has the
+app's name, the clock and the account menu (version, **What's new** from the changelog, **Source
+code** link).
 
 Wording throughout is for a masjid volunteer: plain, warm, non-technical; errors say what
 happened and what to do next; never a raw stack trace (log it; show a tidy message with an

@@ -14,10 +14,11 @@
  * yet" unless something says otherwise.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { BellRing, Megaphone, RefreshCw, Send, TriangleAlert } from 'lucide-react';
+import { Megaphone, RefreshCw, Send, TriangleAlert } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
+import { Card } from './Card';
 import { Scheduled } from './Scheduled';
 
 export interface PushStatus {
@@ -46,12 +47,14 @@ const WHEN = (at: number) => formatStamp(at);
 
 export function Notifications(): JSX.Element {
   const [status, setStatus] = useState<PushStatus | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState('');
   const [result, setResult] = useState('');
 
   const load = useCallback(async () => {
     const r = await api.get<PushStatus>('/api/admin/push');
     if (r.ok) setStatus(r.data);
+    setLoadError(r.ok ? '' : r.error);
   }, []);
 
   useEffect(() => {
@@ -102,90 +105,72 @@ export function Notifications(): JSX.Element {
   const paused = status?.paused ?? '';
   const trouble =
     paused === 'stale'
-      ? 'Reminders are paused because the prayer times are more than two days old. Nothing will be sent until they refresh — a wrong time is worse than no reminder.'
+      ? 'Reminders are paused because the prayer times are more than two days old. They start again once the times update.'
       : paused === 'no-timetable'
-        ? 'No prayer times have arrived yet, so there is nothing to remind anyone about. Choose a timetable above.'
+        ? 'There are no prayer times yet. Choose a timetable under Prayer times & masjid.'
         : '';
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <BellRing size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">Prayer reminders</h2>
-            {status && (trouble ? <span className="badge badge--warn">Paused</span> : <span className="badge badge--ok">On</span>)}
-          </div>
+    <>
+      {status && <Announce status={status} onSent={load} />}
+      {/* After the one-off, because that is the order somebody discovers them in: they come
+          here to send a notice now, and find they could have set it to send itself. */}
+      <Scheduled onChanged={load} />
 
-          <p className="card-body">
-            Musallis can turn on a reminder before each Iqamah, per phone, from <b>Settings</b> in the app. They
-            choose which prayers and how long before.
-          </p>
-
-          {!status ? (
+      <Card
+        title="Prayer reminders"
+        badge={status && (trouble ? <span className="badge badge--warn">Paused</span> : <span className="badge badge--ok">On</span>)}
+        sub="People turn these on themselves, under Settings in the app, and choose which prayers."
+      >
+        {!status ? (
+          loadError ? (
+            <p className="form-error">{loadError}</p>
+          ) : (
             <p className="card-body">
               <span className="spinner" />
             </p>
-          ) : (
-            <>
-              <div className="stat">
-                <div className="stat__n tnum">{status.subscribers}</div>
-                <div className="stat__label">
-                  {status.subscribers === 1 ? 'phone signed up' : 'phones signed up'}
-                </div>
-              </div>
+          )
+        ) : (
+          <>
+            <div className="stat">
+              <div className="stat__n tnum">{status.subscribers}</div>
+              <div className="stat__label">{status.subscribers === 1 ? 'phone signed up' : 'phones signed up'}</div>
+            </div>
 
-              {/* Stated rather than merely true. A masjid should know what this app does NOT
-                  hold about their congregation, and reading it here is how they find out. */}
-              <Note>
-                We can tell you how many, and nothing else. This app stores no name, phone number or address for
-                anybody who signs up &mdash; only their phone&rsquo;s anonymous notification address and what they chose
-                to be told about.
+            {trouble && <Note tone="warn">{trouble}</Note>}
+            {!status.enabled && (
+              <Note tone="warn">
+                Remote access is off, so nobody can sign up yet. Turn it on under Prayer times &amp; masjid.
               </Note>
+            )}
 
-              {trouble && (
-                <div style={{ marginBlockStart: '0.7rem' }}>
-                  <Note tone="warn">{trouble}</Note>
-                </div>
-              )}
+            {/* Stated rather than merely true. A masjid should know what this app does NOT
+                hold about their congregation, and reading it here is how they find out. */}
+            <Note>
+              <b>Private by design:</b> no name, phone number or address is stored. Only the phone&rsquo;s anonymous
+              notification address and the reminders it chose.
+            </Note>
 
-              {!status.enabled && (
-                <div style={{ marginBlockStart: '0.7rem' }}>
-                  <Note tone="warn">
-                    Remote access is off, so nobody can sign up for reminders yet &mdash; a phone needs to reach this
-                    app over the internet.
-                  </Note>
-                </div>
-              )}
+            <p className="hint">
+              Last checked {WHEN(status.lastRunAt)}. Last reminder sent {WHEN(status.lastSentAt)}.
+            </p>
+          </>
+        )}
 
-              <p className="hint" style={{ marginBlockStart: '0.7rem' }}>
-                Last checked {WHEN(status.lastRunAt)}. Last reminder sent {WHEN(status.lastSentAt)}.
-              </p>
-            </>
-          )}
+        {result && <p className="card-body">{result}</p>}
 
-          {result && <p className="muted card-body">{result}</p>}
-
-          <div className="card-actions">
-            <button className="btn" onClick={() => void test()} disabled={!!busy}>
-              {busy === 'test' ? <span className="spinner" /> : <Send size={15} aria-hidden="true" />}
-              Send a test to this device
-            </button>
-            <button className="btn" onClick={() => void refresh()} disabled={!!busy}>
-              {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
-              Check again
-            </button>
-          </div>
-
-          {status && <Announce status={status} onSent={load} />}
-          {/* After the one-off, because that is the order somebody discovers them in: they come
-              here to send a notice now, and find they could have set it to send itself. */}
-          <Scheduled onChanged={load} />
+        <div className="card-actions">
+          <button className="btn" onClick={() => void test()} disabled={!!busy}>
+            {busy === 'test' ? <span className="spinner" /> : <Send size={15} aria-hidden="true" />}
+            Send a test to this device
+          </button>
+          <button className="btn" onClick={() => void refresh()} disabled={!!busy}>
+            {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
+            Check again
+          </button>
         </div>
-      </div>
-    </section>
+      </Card>
+    </>
   );
 }
 
@@ -236,19 +221,15 @@ function Announce({ status, onSent }: { status: PushStatus; onSent: () => Promis
   };
 
   return (
-    <div className="announce">
-      <div className="row-between">
-        <h3 className="announce__title">
-          <Megaphone size={16} aria-hidden="true" />
-          Send an announcement
-        </h3>
-      </div>
-      <p className="hint">
-        A one-off notice to every phone signed up &mdash; a funeral, a closure, a changed Iqamah. It arrives like a
-        prayer reminder, with your masjid&rsquo;s name on it. <b>It can&rsquo;t be taken back once sent.</b>
-      </p>
-
-      <div className="field" style={{ marginBlockStart: '0.6rem' }}>
+    <Card
+      title="Send an announcement"
+      sub={
+        <>
+          A one-off notice to every phone signed up. <b>It can&rsquo;t be taken back once sent.</b>
+        </>
+      }
+    >
+      <div className="field">
         <label className="label" htmlFor="announce-text">
           Message
         </label>
@@ -271,7 +252,7 @@ function Announce({ status, onSent }: { status: PushStatus; onSent: () => Promis
         </p>
       </div>
 
-      {outcome && <p className="muted card-body">{outcome}</p>}
+      {outcome && <p className="card-body">{outcome}</p>}
 
       {!confirming ? (
         <div className="card-actions">
@@ -303,6 +284,6 @@ function Announce({ status, onSent }: { status: PushStatus; onSent: () => Promis
           </div>
         </div>
       )}
-    </div>
+    </Card>
   );
 }

@@ -21,10 +21,11 @@
  * from them.
  */
 import { useState } from 'react';
-import { Check, Copy, Printer, QrCode, TriangleAlert } from 'lucide-react';
+import { Check, Copy, Printer, TriangleAlert } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { onboardingUrl } from '../base';
 import { Note } from '../ui';
+import { Card } from './Card';
 
 export function Share({ publicUrl, enabled, masjidName, onPoster }: { publicUrl: string; enabled: boolean; masjidName: string; onPoster: () => void }): JSX.Element {
   const [copied, setCopied] = useState(false);
@@ -44,68 +45,49 @@ export function Share({ publicUrl, enabled, masjidName, onPoster }: { publicUrl:
   };
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <QrCode size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">Put it on your noticeboard</h2>
-            {enabled && <span className="badge badge--ok">Ready</span>}
+    <Card
+      title="Poster and QR code"
+      badge={enabled ? <span className="badge badge--ok">Ready</span> : null}
+      sub="Print it and put it up. Anyone who scans it is shown how to add your prayer times to their phone."
+    >
+      {!enabled || !publicUrl ? (
+        <Note tone="warn" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+          Turn on Remote access first, under Prayer times &amp; masjid. Until then the code would only work on your own
+          wifi.
+        </Note>
+      ) : (
+        <>
+          <div className="share">
+            <div className="share__qr">
+              {/* SVG rather than canvas: a poster is printed, and an SVG stays crisp at
+                  whatever resolution the printer works at. */}
+              <QRCodeSVG value={link} size={132} level="M" marginSize={2} bgColor="#ffffff" fgColor="#000000" />
+            </div>
+            <div className="share__side">
+              <div className="label">This is what it points at</div>
+              <p className="url-chip">{link}</p>
+              <div className="card-actions">
+                <button className="btn btn--primary" onClick={onPoster}>
+                  <Printer size={15} aria-hidden="true" />
+                  Poster
+                </button>
+                <button className="btn" onClick={() => void copy()}>
+                  {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                  {copied ? 'Copied' : 'Copy address'}
+                </button>
+              </div>
+            </div>
           </div>
 
-          {!enabled || !publicUrl ? (
-            <>
-              <p className="card-body">
-                A QR code needs an address that works from outside the building, and this app does not have one yet.
-              </p>
-              <Note tone="warn" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-                Turn on Remote access at the top of this page first. Printing a poster before then would give everyone a
-                code that only works on your own wifi.
-              </Note>
-            </>
-          ) : (
-            <>
-              <p className="card-body">
-                Print this and put it up. Anyone who scans it is walked through putting your prayer times on their
-                home screen, in whatever browser they happen to be using &mdash; and can skip straight to the times.
-              </p>
-
-              <div className="share">
-                <div className="share__qr">
-                  {/* SVG rather than canvas: a poster is printed, and an SVG stays crisp at
-                      whatever resolution the printer works at. */}
-                  <QRCodeSVG value={link} size={132} level="M" marginSize={2} bgColor="#ffffff" fgColor="#000000" />
-                </div>
-                <div className="share__side">
-                  <div className="label">This is what it points at</div>
-                  <p className="url-chip">{link}</p>
-                  <div className="card-actions">
-                    <button className="btn btn--primary" onClick={onPoster}>
-                      <Printer size={15} aria-hidden="true" />
-                      Poster
-                    </button>
-                    <button className="btn" onClick={() => void copy()}>
-                      {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                      {copied ? 'Copied' : 'Copy address'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ marginBlockStart: '0.8rem' }}>
-                <Note>
-                  Scan it yourself first, on a phone that is <b>not</b> on the masjid&rsquo;s wifi. That is the only check
-                  that proves it works for the people it is for.
-                </Note>
-              </div>
-            </>
-          )}
-          {enabled && publicUrl && masjidName && <p className="hint" style={{ marginBlockStart: '0.6rem' }}>The poster is headed <b>{masjidName}</b>.</p>}
-        </div>
-      </div>
-    </section>
+          <div style={{ marginBlockStart: '0.8rem' }}>
+            <Note>
+              Before you print, scan it with a phone that is <b>not</b> on the masjid&rsquo;s wifi.
+            </Note>
+          </div>
+        </>
+      )}
+      {enabled && publicUrl && masjidName && <p className="hint" style={{ marginBlockStart: '0.6rem' }}>The poster is headed <b>{masjidName}</b>.</p>}
+    </Card>
   );
 }
 
@@ -126,7 +108,7 @@ export function Poster({ publicUrl, masjidName, appName, onBack }: { publicUrl: 
     <>
       <div className="poster-bar no-print">
         <button className="btn" onClick={onBack}>
-          Back to setup
+          Back to settings
         </button>
         <button className="btn btn--primary" onClick={() => window.print()}>
           <Printer size={15} aria-hidden="true" />

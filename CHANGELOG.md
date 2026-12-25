@@ -17,7 +17,7 @@ only what a masjid would actually notice. A released section is never rewritten.
   masjid's own times. By default it follows exactly how your OpenMasjid Display calculates (method,
   Asr and any minutes you add to an Adhan), so near the masjid it agrees with your screens; a
   musalli can pick a different method or Asr on their own phone in Settings. With an older Display
-  that does not share this yet, choose the method in the admin panel under *Times near you*.
+  that does not share this yet, choose the method in the admin panel under *Advanced*.
 - **Your masjid's own times are on the new My Masjid tab**, exactly as before, with your contact
   details underneath them. They are no longer in Settings.
 - **At the masjid, Near me steps aside.** Within a mile of the masjid the Near me tab is hidden and
@@ -42,6 +42,10 @@ only what a masjid would actually notice. A released section is never rewritten.
   "Nothing more to send", and a time that has already passed, or an empty message, is refused.
 - **Alerts reach you.** "Prayer notifications failing" is raised once per problem, and an alert is
   tried again when OpenMasjidOS could not be reached.
+- **Settings are easier to find your way around.** The admin panel now looks and works like
+  OpenMasjidOS: a short list of sections (prayer times, announcements, appeals, poster, and Advanced
+  for what you rarely need) instead of one long page, with shorter wording and light-mode text that
+  is easier to read.
 - **The admin panel is clearer.** When your sign-in times out it says so and gives you a
   button to sign in again. A timetable that has not been chosen is marked *Needed*, a failed setup
   check offers *Try again*, and "Who's using it" now says daily visits, which is what it counts.

@@ -160,7 +160,7 @@ export function AccountMenu({ username, version, onSignedOut }: { username?: str
 
   return (
     <div className="menu-wrap" ref={wrap}>
-      <button className="icon-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Account">
+      <button className="profile-btn" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open} aria-label="Account">
         <UserRound size={19} aria-hidden="true" />
       </button>
       {open && (

@@ -14,9 +14,10 @@
  * fail silently, and a masjid filling this in is doing one job, not ten.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Contact as ContactIcon, Save } from 'lucide-react';
+import { Check, Save } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { Card } from './Card';
 
 const EMPTY = {
   phone: '',
@@ -44,15 +45,15 @@ type Field = keyof Contact;
  * details in with one tap instead of typing a postcode from memory.
  */
 const DETAILS: { id: Field; label: string; hint: string; type: string; mode: string; auto: string }[] = [
-  { id: 'phone', label: 'Phone', hint: 'Written however you say it — “+44 20 7946 0000”.', type: 'tel', mode: 'tel', auto: 'tel' },
-  { id: 'email', label: 'Email', hint: 'The one somebody should write to.', type: 'email', mode: 'email', auto: 'email' },
+  { id: 'phone', label: 'Phone', hint: 'For example “+44 20 7946 0000”.', type: 'tel', mode: 'tel', auto: 'tel' },
+  { id: 'email', label: 'Email', hint: '', type: 'email', mode: 'email', auto: 'email' },
   // `type: 'text'`, NOT 'url', and the hint above it is the reason. The server deliberately
   // accepts a bare domain and puts the https:// on itself (`coerceUrl`), so "masjid.org" is a
   // correct answer — and `type="url"` marks it `:invalid`. Nothing validates today, because
   // these inputs are not inside a <form>; the day somebody wraps them in one for keyboard
   // submit, this field would start refusing the exact answer the hint asks for. `inputMode`
   // gives the same keyboard without the claim.
-  { id: 'website', label: 'Website', hint: 'Just the address — “masjid.org” is enough.', type: 'text', mode: 'url', auto: 'url' },
+  { id: 'website', label: 'Website', hint: 'For example “masjid.org”.', type: 'text', mode: 'url', auto: 'url' },
 ];
 
 const LINKS: { id: Field; label: string; hint: string }[] = [
@@ -98,109 +99,95 @@ export function ContactForm(): JSX.Element {
       // "masjid.org" into "https://masjid.org/" and drops what it will not accept, and the form
       // should show what is actually stored rather than what was asked for.
       setForm({ ...EMPTY, ...r.data.contact });
-      setOutcome('Saved. It appears on the My Masjid tab in the app, under your prayer times.');
+      setOutcome('Saved.');
     }
     setSaving(false);
   };
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <ContactIcon size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">How to reach you</h2>
+    <Card title="Contact details" sub="Shown under your prayer times in the app. Anything left blank is hidden.">
+      {!loaded ? (
+        <p className="card-body">
+          <span className="spinner" />
+        </p>
+      ) : (
+        <>
+          <div className="form-grid">
+          {DETAILS.map((f) => (
+            <div className="field" key={f.id}>
+              <label className="label" htmlFor={`contact-${f.id}`}>
+                {f.label}
+              </label>
+              <input
+                id={`contact-${f.id}`}
+                className="input"
+                type={f.type}
+                inputMode={f.mode as 'tel' | 'email' | 'url'}
+                autoComplete={f.auto}
+                value={form[f.id]}
+                onChange={(e) => set(f.id, e.target.value)}
+              />
+              {f.hint && <p className="hint">{f.hint}</p>}
+            </div>
+          ))}
           </div>
-          <p className="card-body">
-            Shown on the <b>My Masjid</b> tab in the app, under your prayer times. Fill in as much or as little as you like &mdash; anything
-            you leave blank simply isn&rsquo;t shown, so a phone number on its own is a perfectly good answer.
-          </p>
 
-          {!loaded ? (
-            <p className="card-body">
-              <span className="spinner" />
-            </p>
-          ) : (
-            <>
-              {DETAILS.map((f) => (
-                <div className="field" key={f.id}>
-                  <label className="label" htmlFor={`contact-${f.id}`}>
-                    {f.label}
-                  </label>
-                  <input
-                    id={`contact-${f.id}`}
-                    className="input"
-                    type={f.type}
-                    inputMode={f.mode as 'tel' | 'email' | 'url'}
-                    autoComplete={f.auto}
-                    value={form[f.id]}
-                    onChange={(e) => set(f.id, e.target.value)}
-                  />
-                  {f.hint && <p className="hint">{f.hint}</p>}
-                </div>
-              ))}
+          <div className="field">
+            <label className="label" htmlFor="contact-address">
+              Address
+            </label>
+            {/* A textarea, because an address has lines. They are kept — this is the one
+                field somebody may copy onto an envelope. */}
+            <textarea
+              id="contact-address"
+              className="input textarea"
+              rows={3}
+              value={form.address}
+              onChange={(e) => set('address', e.target.value)}
+            />
+            <p className="hint">A “Directions” button appears under it in the app.</p>
+          </div>
 
-              <div className="field">
-                <label className="label" htmlFor="contact-address">
-                  Address
-                </label>
-                {/* A textarea, because an address has lines. They are kept — this is the one
-                    field somebody may copy onto an envelope. */}
-                <textarea
-                  id="contact-address"
-                  className="input textarea"
-                  rows={3}
-                  value={form.address}
-                  onChange={(e) => set('address', e.target.value)}
-                />
-                <p className="hint">A “Directions” button appears under it in the app.</p>
-              </div>
+          <h3 className="sub-title">Links</h3>
 
-              <h3 className="announce__title" style={{ marginBlockStart: '1rem' }}>
-                Links
-              </h3>
-              <p className="hint">Paste the full address of each one. Only the ones you fill in are shown.</p>
+          <div className="form-grid">
+          {LINKS.map((f) => (
+            <div className="field" key={f.id}>
+              <label className="label" htmlFor={`contact-${f.id}`}>
+                {f.label}
+              </label>
+              {/* `type="text"` for the same reason as the website field above: the server
+                  accepts "instagram.com/masjid" and completes it, so a browser marking that
+                  invalid would be contradicting the app it is a form for. */}
+              <input
+                id={`contact-${f.id}`}
+                className="input"
+                type="text"
+                inputMode="url"
+                value={form[f.id]}
+                onChange={(e) => set(f.id, e.target.value)}
+                autoComplete="off"
+              />
+              {f.hint && <p className="hint">{f.hint}</p>}
+            </div>
+          ))}
+          </div>
 
-              {LINKS.map((f) => (
-                <div className="field" key={f.id}>
-                  <label className="label" htmlFor={`contact-${f.id}`}>
-                    {f.label}
-                  </label>
-                  {/* `type="text"` for the same reason as the website field above: the server
-                      accepts "instagram.com/masjid" and completes it, so a browser marking that
-                      invalid would be contradicting the app it is a form for. */}
-                  <input
-                    id={`contact-${f.id}`}
-                    className="input"
-                    type="text"
-                    inputMode="url"
-                    value={form[f.id]}
-                    onChange={(e) => set(f.id, e.target.value)}
-                    autoComplete="off"
-                  />
-                  {f.hint && <p className="hint">{f.hint}</p>}
-                </div>
-              ))}
-
-              {error && <p className="form-error">{error}</p>}
-              {outcome && (
-                <div style={{ marginBlockStart: '0.7rem' }}>
-                  <Note icon={<Check size={16} aria-hidden="true" />}>{outcome}</Note>
-                </div>
-              )}
-
-              <div className="card-actions">
-                <button className="btn btn--primary" onClick={() => void save()} disabled={saving}>
-                  {saving ? <span className="spinner" /> : <Save size={15} aria-hidden="true" />}
-                  Save contact details
-                </button>
-              </div>
-            </>
+          {error && <p className="form-error">{error}</p>}
+          {outcome && (
+            <div style={{ marginBlockStart: '0.7rem' }}>
+              <Note icon={<Check size={16} aria-hidden="true" />}>{outcome}</Note>
+            </div>
           )}
-        </div>
-      </div>
-    </section>
+
+          <div className="card-actions">
+            <button className="btn btn--primary" onClick={() => void save()} disabled={saving}>
+              {saving ? <span className="spinner" /> : <Save size={15} aria-hidden="true" />}
+              Save contact details
+            </button>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }

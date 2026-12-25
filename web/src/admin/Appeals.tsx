@@ -18,8 +18,9 @@
  * exists to prevent.
  */
 import { useEffect, useState } from 'react';
-import { CircleAlert, ExternalLink, Gift, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleAlert, ExternalLink, RefreshCw, TriangleAlert } from 'lucide-react';
 import { api } from '../api';
+import { Card } from './Card';
 
 export interface AdminCampaign {
   url: string;
@@ -95,80 +96,68 @@ export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
   const live = data?.campaigns.filter((c) => c.health === 'ok' && !c.notReady).length ?? 0;
 
   return (
-    <section className="glass panel">
-      <div className="card-head">
-        <span className="panel-ico">
-          <Gift size={18} aria-hidden="true" />
-        </span>
-        <div className="card-head__main">
-          <div className="row-between">
-            <h2 className="section-title">Appeals</h2>
-            {data && data.campaigns.length > 0 && (
-              <span className={live === data.campaigns.length ? 'badge badge--ok' : 'badge badge--warn'}>
-                {live} of {data.campaigns.length} showing
-              </span>
-            )}
-          </div>
-
-          <p className="card-body">
-            Paste the share link of any appeal from OpenMasjid Donations, one per line, in the order you want them to
-            appear. Musallis see the picture, the title and the progress; tapping one opens your own donation page to
-            give. <b>This app never handles money.</b>
-          </p>
-
-          <div className="field">
-            <label className="label" htmlFor="appeal-links">
-              Share links
-            </label>
-            <textarea
-              id="appeal-links"
-              className="input textarea"
-              rows={Math.max(3, Math.min(10, text.split('\n').length + 1))}
-              spellCheck={false}
-              value={text}
-              placeholder={'https://your-masjid.example.org/donations/ramadan\nhttps://your-masjid.example.org/donations/roof-fund'}
-              onChange={(e) => {
-                setText(e.target.value);
-                setSaved(false);
-              }}
-            />
-            <p className="hint">
-              In Donations, open an appeal and copy its share link. Up to {data?.max ?? 12}. Delete a line to take an
-              appeal out of the app &mdash; it stays exactly as it is in Donations.
-            </p>
-          </div>
-
-          {error && <p className="form-error">{error}</p>}
-          {saved && !dirty && <p className="hint">Saved.</p>}
-
-          {data && data.campaigns.length > 0 && (
-            <ul className="appeal-list">
-              {data.campaigns.map((c) => (
-                <Row key={c.url} c={c} />
-              ))}
-            </ul>
-          )}
-
-          <div className="card-actions">
-            <button className="btn btn--primary" onClick={() => void save()} disabled={!!busy || !dirty}>
-              {busy === 'save' ? <span className="spinner" /> : 'Save appeals'}
-            </button>
-            {data && data.campaigns.length > 0 && (
-              <button className="btn" onClick={() => void recheck()} disabled={!!busy}>
-                {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
-                Check again
-              </button>
-            )}
-          </div>
-        </div>
+    <Card
+      title="Donation appeals"
+      badge={
+        data && data.campaigns.length > 0 ? (
+          <span className={live === data.campaigns.length ? 'badge badge--ok' : 'badge badge--warn'}>
+            {live} of {data.campaigns.length} showing
+          </span>
+        ) : null
+      }
+      sub="Show appeals from OpenMasjid Donations in the app. People give on your own donation page; this app never handles money."
+    >
+      <div className="field">
+        <label className="label" htmlFor="appeal-links">
+          Share links
+        </label>
+        <textarea
+          id="appeal-links"
+          className="input textarea"
+          rows={Math.max(3, Math.min(10, text.split('\n').length + 1))}
+          spellCheck={false}
+          value={text}
+          placeholder={'https://your-masjid.example.org/donations/ramadan\nhttps://your-masjid.example.org/donations/roof-fund'}
+          onChange={(e) => {
+            setText(e.target.value);
+            setSaved(false);
+          }}
+        />
+        <p className="hint">
+          One link per line, in the order to show them, up to {data?.max ?? 12}. Copy each link from the appeal in
+          Donations. Deleting a line only hides it here.
+        </p>
       </div>
-    </section>
+
+      {error && <p className="form-error">{error}</p>}
+      {saved && !dirty && <p className="hint">Saved.</p>}
+
+      {data && data.campaigns.length > 0 && (
+        <ul className="appeal-list">
+          {data.campaigns.map((c) => (
+            <Row key={c.url} c={c} />
+          ))}
+        </ul>
+      )}
+
+      <div className="card-actions">
+        <button className="btn btn--primary" onClick={() => void save()} disabled={!!busy || !dirty}>
+          {busy === 'save' ? <span className="spinner" /> : 'Save appeals'}
+        </button>
+        {data && data.campaigns.length > 0 && (
+          <button className="btn" onClick={() => void recheck()} disabled={!!busy}>
+            {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
+            Check again
+          </button>
+        )}
+      </div>
+    </Card>
   );
 }
 
 /** One appeal, and every reason it might not be on a phone. */
 function Row({ c }: { c: AdminCampaign }): JSX.Element {
-// The server has worked out WHICH way it failed. Rendering its sentence beats re-deriving
+  // The server has worked out WHICH way it failed. Rendering its sentence beats re-deriving
   // one here from a status — "we couldn't reach it" on a link the admin has just opened in
   // their own browser names the one explanation they have already ruled out.
   const problem =
