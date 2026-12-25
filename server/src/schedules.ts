@@ -84,7 +84,7 @@ export const NewScheduleSchema = z
     days: z.array(z.number().int().min(0).max(6)).max(7).default([]),
     date: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { abort: true }) // or the day check below runs on it, and throws
       .or(z.literal(''))
       .default(''),
   })

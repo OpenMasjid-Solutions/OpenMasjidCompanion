@@ -274,4 +274,5 @@ test('a blank message and a day that does not exist are refused', () => {
   assert.equal(NewScheduleSchema.safeParse(ok).success, true);
   assert.equal(NewScheduleSchema.safeParse({ ...ok, text: ' \n\t ' }).success, false);
   assert.equal(NewScheduleSchema.safeParse({ ...ok, date: '2026-02-31' }).success, false);
+  assert.equal(NewScheduleSchema.safeParse({ ...ok, date: 'soon' }).success, false, 'refused, not thrown');
 });
