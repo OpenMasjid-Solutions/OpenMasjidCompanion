@@ -4,6 +4,7 @@
 /** The way back to OpenMasjidOS: its dashboard, and the pages of it that our own hints name. */
 import { createContext, useContext, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { DISPLAY, DONATIONS } from './jump';
 
 /** What the server said (`sso.dashboard`): '/' through the tunnel, an address on the masjid's
  *  network, or '' when there is nowhere to go. */
@@ -47,14 +48,33 @@ export function OsLink({ to, children }: { to: string; children: ReactNode }): J
 }
 
 const NAMES = { display: 'Display', donations: 'Donations' };
-/** Problems that are put right on the other app's page in OpenMasjidOS. */
-const ON_ITS_PAGE = ['target_unreachable', 'not_shared', 'no_location', 'empty'];
 
-/** Where to put right what a note has just described: the App Store for an app that is missing or
- *  too old, else the other app's own page. Nothing for a problem no page can fix. */
-export function OsFix({ code, app }: { code: string; app: keyof typeof NAMES }): JSX.Element | null {
-  const store = code === 'not_granted' || code === 'target_not_installed';
-  const url = useOsUrl('/');
-  if (!url || !(store || ON_ITS_PAGE.includes(code))) return null;
-  return store ? <OsLink to="/store">Open the App Store</OsLink> : <OsLink to={`/apps/${app}`}>Open {NAMES[app]} in OpenMasjidOS</OsLink>;
+/**
+ * Where to put right what a note has just described. Nothing for a problem no page can fix.
+ *
+ * An app that is not answering, or is not shared, is put right in OpenMasjidOS; one that is running
+ * and only missing something opens at the page where it is added.
+ */
+export function OsFix({ code, app, timetable = '' }: { code: string; app: keyof typeof NAMES; timetable?: string }): JSX.Element | null {
+  if (!useOsUrl('/')) return null;
+  switch (code) {
+    case 'not_granted':
+    case 'target_not_installed':
+      return <OsLink to="/store">Open the App Store</OsLink>;
+    case 'target_unreachable':
+    case 'not_shared':
+      return <OsLink to={`/apps/${app}`}>Open {NAMES[app]} in OpenMasjidOS</OsLink>;
+    case 'no_location':
+      return <OsLink to={timetable ? DISPLAY.timetable(timetable) : DISPLAY.timetables}>Open it in Display</OsLink>;
+    case 'unknown_timetable':
+      return <OsLink to={DISPLAY.timetables}>Open your timetables in Display</OsLink>;
+    case 'empty':
+      return app === 'display' ? (
+        <OsLink to={DISPLAY.timetables}>Open your timetables in Display</OsLink>
+      ) : (
+        <OsLink to={DONATIONS.newAppeal}>Create an appeal in Donations</OsLink>
+      );
+    default:
+      return null;
+  }
 }

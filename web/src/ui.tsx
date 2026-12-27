@@ -16,19 +16,18 @@ import { safeImageUrl, usePrefs } from './prefs';
  * light/dark setting. One design throughout, which is what docs/DESIGN_LANGUAGE.md settled on:
  * an earlier build moved it through five phases across the day and that was replaced by this.
  *
- * Without it — the ADMIN panel — it is the family's aurora scene, because a volunteer at a desk
- * should feel like they are still inside OpenMasjidOS.
+ * Without it — the ADMIN panel — it is OpenMasjidOS's own background, because a volunteer at a desk
+ * should feel like they are still inside it: a flat colour, or a wallpaper from an OpenMasjidOS
+ * that still has them.
  *
- * A custom wallpaper image REPLACES either entirely rather than layering over it: both are
- * tuned for their own gradient, and drawing them over someone's photograph looks like a
- * mistake. The URL is sanitised (`safeImageUrl`) before it reaches `url(...)`, because it
+ * A custom wallpaper image replaces the admin's background and NEVER the musalli's sky, which is
+ * this app's own design and not a wallpaper. The URL is sanitised (`safeImageUrl`) before it reaches `url(...)`, because it
  * arrives from the attacker-craftable `#omos=` fragment and lands inside a CSS function where a
  * quote would escape the context.
  */
 export function Scene({ sky }: { sky?: boolean }): JSX.Element {
   const { wallpaperImage } = usePrefs();
   const img = safeImageUrl(wallpaperImage);
-  if (img) return <div className="scene-img" style={{ backgroundImage: `url(${img})` }} aria-hidden="true" />;
   if (sky) {
     return (
       <div className="sky" aria-hidden="true">
@@ -37,6 +36,7 @@ export function Scene({ sky }: { sky?: boolean }): JSX.Element {
       </div>
     );
   }
+  if (img) return <div className="scene-img" style={{ backgroundImage: `url(${img})` }} aria-hidden="true" />;
   return <div className="scene" aria-hidden="true" />;
 }
 

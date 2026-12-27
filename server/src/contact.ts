@@ -145,7 +145,10 @@ export function hasAnyContact(c: Contact): boolean {
  * admin should be told about while they are looking at the form, not something quietly dropped.
  */
 export function getContact(store: Store): Contact {
-  const raw = store.getJson<unknown>(KEY, {});
+  return readContact(store.getJson<unknown>(KEY, {}));
+}
+
+function readContact(raw: unknown): Contact {
   const out: Contact = { ...EMPTY_CONTACT };
   if (!raw || typeof raw !== 'object') return out;
   const row = raw as Record<string, unknown>;
@@ -158,4 +161,67 @@ export function getContact(store: Store): Contact {
 
 export function setContact(store: Store, c: Contact): void {
   store.setJson(KEY, c);
+}
+
+// ── Details from the masjid's profile in OpenMasjidOS ────────────────────────
+//
+// Somebody who typed a phone number into OpenMasjidOS did not say it may go on a public page. So
+// nothing from there is shown until an admin turns it on HERE and then picks each detail. Only the
+// CHOICE is stored: the value is read from OpenMasjidOS each time and never copied to the volume.
+
+const KEY_OS = 'masjid.contact.os';
+
+/** The details OpenMasjidOS has. It keeps no social links. */
+export const OS_FIELDS = ['phone', 'email', 'address', 'website'] as const;
+export type OsField = (typeof OS_FIELDS)[number];
+
+export interface OsChoice {
+  on: boolean;
+  /** Shown from OpenMasjidOS. A detail typed here is never in this list. */
+  fields: OsField[];
+}
+
+export function getOsChoice(store: Store): OsChoice {
+  const raw = store.getJson<{ on?: unknown; fields?: unknown } | null>(KEY_OS, null);
+  if (raw?.on !== true) return { on: false, fields: [] };
+  const list = Array.isArray(raw.fields) ? raw.fields : [];
+  return { on: true, fields: OS_FIELDS.filter((f) => list.includes(f)) };
+}
+
+/** OpenMasjidOS's details, held to the same rules as ones typed here. */
+export function osContact(profile: Record<string, unknown> | undefined): Record<OsField, string> {
+  const { phone, email, address, website } = readContact(profile);
+  return { phone, email, address, website };
+}
+
+/** What a musalli sees: a detail typed here, else OpenMasjidOS's where the admin chose it. */
+export function shownContact(own: Contact, choice: OsChoice, profile: Record<string, unknown> | undefined): Contact {
+  const theirs = osContact(profile);
+  const out = { ...own };
+  for (const f of choice.fields) out[f] ||= theirs[f];
+  return out;
+}
+
+export const ContactChangeSchema = ContactSchema.extend({
+  useOs: z.boolean().optional(),
+  fromOs: z.array(z.enum(OS_FIELDS)).max(OS_FIELDS.length).optional(),
+});
+
+/** Save what was changed, and only that. `body` is what arrived: a detail it does not name keeps
+ *  whatever it had, so saving a phone number cannot freeze an address that comes from OpenMasjidOS. */
+export function changeContact(store: Store, body: object, change: z.infer<typeof ContactChangeSchema>): void {
+  const own = getContact(store);
+  const typed = FIELDS.filter((f) => f in body);
+  for (const f of typed) own[f] = change[f];
+
+  const was = getOsChoice(store);
+  const on = change.useOs ?? was.on;
+  // Only while it is on, or a detail typed here would be cleared for nothing.
+  const picked = on ? (change.fromOs ?? []) : [];
+  for (const f of picked) own[f] = '';
+  const fields = on ? OS_FIELDS.filter((f) => picked.includes(f) || (was.fields.includes(f) && !typed.includes(f))) : [];
+
+  // The choice first: if the second write is lost, the typed detail is still there and still wins.
+  store.setJson(KEY_OS, { on, fields });
+  setContact(store, own);
 }

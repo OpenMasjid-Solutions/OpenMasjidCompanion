@@ -486,9 +486,29 @@ theme, wallpaper id, accent), so a direct visit never flashes. It is worn for th
 saved; a musalli's page never carries it. The script in `index.html` repeats the rules in
 `prefs.ts`, and `firstPaint.test.ts` holds the two together.
 
+**No wallpaper is the default** (`wallpaper: 'none'`: OpenMasjidOS dropped them). A real answer that
+names none clears a saved image; an empty or failed one changes nothing. Wallpapers are the admin
+panel's only: the musalli's sky is our own design and nothing is ever drawn over it.
+
 **Links back to OpenMasjidOS** go through `web/src/admin/osLink.tsx`: `/` through the tunnel, the
 platform's own address on the LAN, plain words when there is neither. The LAN address is sent only in
 `/api/session`, and never to a request from outside.
+
+**Jump links** (`web/src/admin/jump.ts`) reach another app through `/open/<appId>?to=<path>` in
+OpenMasjidOS, so we never need its address. Targets are a path and query, never a `#hash`. **They
+only open a page: nothing may save, send or switch until somebody presses it.** Ours are the
+`/admin/<section>` addresses, `/admin/times?focus=contact` and `/admin/appeals?focus=<id>`; `focus`
+is cleared once used, and an unknown id gets a plain notice.
+
+### 6.2a The masjid's profile
+
+`GET /api/fabric/masjid` (`fetchMasjidProfile`), in memory only and never on the volume. A 404 is an
+older OpenMasjidOS and changes nothing. We use two things from it. The **name** comes after our own
+App name and Display's. **Phone, email, address and website** are public here and may be private
+there, so they show only when the admin has turned the switch on AND picked that one; we store the
+choice (`masjid.contact.os`), never the value. A detail typed here always wins, a blank one stays
+hidden, and saving sends only what changed. Its time zone, currency and position are never used:
+Display is the only source for prayer times.
 
 ### 6.3 Public URL + base path (`domain: true`)
 

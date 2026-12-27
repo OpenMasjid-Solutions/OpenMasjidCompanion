@@ -356,7 +356,7 @@ function Clock(): JSX.Element {
   );
 }
 
-const ALERTS = <OsLink to="/settings/alerts">OpenMasjidOS → Settings → Alerts</OsLink>;
+const ALERTS = <OsLink to="/alerts">OpenMasjidOS → Alerts</OsLink>;
 
 /**
  * "Will I actually be told when something breaks?"

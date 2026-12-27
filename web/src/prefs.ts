@@ -90,7 +90,7 @@ declare global {
 }
 
 const KEY = 'omc-prefs';
-const DEFAULTS: Prefs = { theme: 'dark', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'aurora', wallpaperImage: '', accent: 'cyan', followOmos: false };
+const DEFAULTS: Prefs = { theme: 'dark', sky: 'period', haptics: true, calcMethod: '', calcAsr: '', startTab: 'near', wallpaper: 'none', wallpaperImage: '', accent: 'cyan', followOmos: false };
 
 /** Accent palette — mirrors OpenMasjidOS so the app matches the dashboard's accent.
  *  cyan is the tokens' built-in primary, so selecting it just clears the overrides. */
@@ -164,9 +164,11 @@ export function applyAccent(id: string): void {
   for (const [prop, value] of Object.entries(vars)) el.style.setProperty(prop, value);
 }
 
-/** The nine wallpapers OpenMasjidOS offers, so an inherited choice resolves to the same
+/** No wallpaper, which is the default, and the nine an OpenMasjidOS from before it dropped them
+ *  still offers, so an inherited choice resolves to the same
  *  scene here. The ids are the contract; the labels are for the admin's own picker. */
 export const WALLPAPERS: Record<string, { label: string }> = {
+  none: { label: 'None' },
   aurora: { label: 'Aurora' },
   ocean: { label: 'Ocean' },
   twilight: { label: 'Twilight' },
@@ -209,7 +211,7 @@ export function applyTheme(theme: Prefs['theme']): void {
 }
 
 export function applyWallpaper(id: string): void {
-  document.documentElement.setAttribute('data-wallpaper', WALLPAPERS[id] ? id : 'aurora');
+  document.documentElement.setAttribute('data-wallpaper', WALLPAPERS[id] ? id : 'none');
 }
 
 const THEME_VALUES = ['system', 'dark', 'light'] as const;
@@ -236,11 +238,15 @@ export interface OmosAppearance {
 export function appearancePatch(p: OmosAppearance): Partial<Prefs> {
   const out: Partial<Prefs> = {};
   if (p.theme != null) out.theme = normTheme(p.theme);
-  if (typeof p.wallpaper === 'string') out.wallpaper = p.wallpaper;
   if (typeof p.accent === 'string') out.accent = p.accent;
+  // An empty answer is a dashboard that could not be asked, and changes nothing. A real one that
+  // names no wallpaper has none, and then an image saved earlier goes too.
+  if (Object.keys(p).length === 0) return out;
+  out.wallpaper = (typeof p.wallpaper === 'string' && p.wallpaper) || 'none';
   // wallpaperImage comes from the attacker-craftable fragment. Stored as-is; the scene
   // SANITISES it before it reaches a CSS url(...) — see safeImageUrl below.
-  if (typeof p.wallpaperImage === 'string') out.wallpaperImage = p.wallpaperImage;
+  if (out.wallpaper === 'none') out.wallpaperImage = '';
+  else if (typeof p.wallpaperImage === 'string') out.wallpaperImage = p.wallpaperImage;
   return out;
 }
 
@@ -262,8 +268,8 @@ export function safeImageUrl(raw: string): string {
 }
 
 /** Read the `#omos=…` appearance fragment OpenMasjidOS adds when it opens us (base64url
- *  JSON). Applied once, then the hash is cleared so a refresh or a shared link does not
- *  carry it around. */
+ *  JSON). Applied once, then cleared so a refresh or a shared link does not carry it around.
+ *  Only our part of the hash goes; the path and query are where a jump link points. */
 function readOmosFragment(): OmosAppearance | null {
   const m = location.hash.match(/omos=([^&]+)/);
   if (!m) return null;
@@ -272,7 +278,8 @@ function readOmosFragment(): OmosAppearance | null {
     b64 += '='.repeat((4 - (b64.length % 4)) % 4);
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const p = JSON.parse(new TextDecoder().decode(bytes)) as OmosAppearance;
-    history.replaceState(null, '', location.pathname + location.search);
+    const rest = location.hash.slice(1).split('&').filter((part) => !part.startsWith('omos=')).join('&');
+    history.replaceState(null, '', location.pathname + location.search + (rest && `#${rest}`));
     return p;
   } catch {
     return null;
@@ -295,6 +302,8 @@ function load(): Prefs {
       ...DEFAULTS,
       ...stored,
       theme: storedTheme(stored),
+      // Only the dashboard ever chooses one, so without it this is an old default.
+      ...(stored.followOmos === true ? {} : { wallpaper: 'none', wallpaperImage: '' }),
       sky: normSky(stored.sky),
       haptics: stored.haptics !== false,
       // A method a later build dropped falls back to the masjid's rather than breaking the tab.

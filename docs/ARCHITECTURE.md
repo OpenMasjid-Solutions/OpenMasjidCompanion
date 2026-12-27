@@ -2001,3 +2001,21 @@ contract and the rules are in CLAUDE.md §8; these are the reasons that are not 
   down every send fails, and waiting on each would hold the scheduler. The miss that is counted makes
   the phone unproven, so there is exactly one more try.
 - **Twenty place names may wait at once.** They leave one a second, so a longer queue answers nobody.
+
+## Jump links, a plain background and the masjid's profile (Wave 5)
+
+- **A target is a path and query, never a hash.** The hash is where OpenMasjidOS puts the look, and
+  we take only our own part of it back out. The path survives signing in: from a deep page the
+  sign-in button goes through `/open/companion?to=…` and not to the dashboard's front page.
+- **A link to an appeal marks the row, not its switch.** The switch publishes. Focusing the row means
+  a stray Space or Enter does nothing.
+- **"None" and "no answer" are different.** `{}` keeps the look; a real answer that names no wallpaper
+  clears it, with any image saved earlier. A browser that never followed a dashboard has only the old
+  `aurora` default, so that reads as none too.
+- **The flat colour is `--color-surface`, on `.scene` alone.** `--scene-base` is also behind the
+  musalli's chips, so it is left as it was. The faintest ink fails AA on it in light and passes here.
+- **The profile is offered, then chosen, then shown.** The person who typed a phone number into
+  OpenMasjidOS was not asked whether strangers may see it. Turning the switch off forgets the choices,
+  so turning it on again publishes nothing by itself.
+- **Only the choice is stored.** After a restart with OpenMasjidOS down, those details are missing
+  until it answers. That is the price of never copying platform data to the volume.

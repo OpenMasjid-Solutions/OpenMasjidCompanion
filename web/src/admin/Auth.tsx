@@ -12,6 +12,7 @@ import { useState, type FormEvent } from 'react';
 import { KeyRound, LayoutDashboard, PlugZap, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
+import { signInPath } from './jump';
 import { useOsUrl } from './osLink';
 import type { AuthState } from './session';
 
@@ -80,7 +81,7 @@ function PasswordForm({ mode, onDone }: { mode: 'login' | 'setup'; onDone: () =>
 
 export function Auth({ state, onSignedIn }: { state: AuthState; onSignedIn: () => void }): JSX.Element {
   const [showPassword, setShowPassword] = useState(false);
-  const dashboard = useOsUrl('/');
+  const dashboard = useOsUrl(signInPath());
 
   switch (state.kind) {
     /** Under OpenMasjidOS, the platform is up, the visitor just is not signed in there. The

@@ -20,7 +20,8 @@ import { api } from '../api';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
 import { Card, SettingRow, Toggle } from './Card';
-import { OsFix } from './osLink';
+import { DISPLAY } from './jump';
+import { OsFix, OsLink, useOsUrl } from './osLink';
 
 export interface TimetableStatus {
   id: string;
@@ -50,6 +51,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
   const [list, setList] = useState<ListResult | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const linked = !!useOsUrl('/');
 
   const loadList = useCallback(async () => {
     const r = await api.get<ListResult>('/api/admin/timetables');
@@ -101,7 +103,7 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
           beats re-deriving one from a code that would drift out of step with it. */}
       {status.problem && (
         <Note tone="warn">
-          {status.problem.message} <OsFix code={status.problem.code} app="display" />
+          {status.problem.message} <OsFix code={status.problem.code} app="display" timetable={status.id} />
         </Note>
       )}
 
@@ -162,6 +164,12 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
         <p className="card-body">
           Showing <b>{status.masjidName}</b>, {status.days} days of times.
           {status.at ? ` Last updated ${formatStamp(status.at)}.` : ''}
+          {linked && (
+            <>
+              {' '}
+              <OsLink to={DISPLAY.timetable(status.id)}>Edit it in Display</OsLink>
+            </>
+          )}
         </p>
       )}
 

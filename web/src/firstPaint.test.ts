@@ -83,6 +83,74 @@ for (const [name, arrival, theme] of ADMIN) {
   });
 }
 
+const WALLS: [string, Arrival, string][] = [
+  ['nobody has chosen one', { path: '/admin' }, 'none'],
+  ['the old default, saved by a browser that never followed a dashboard', { path: '/admin', stored: { wallpaper: 'aurora' } }, 'none'],
+  ['OpenMasjidOS has none', { path: '/admin', look: { theme: 'dark', wallpaper: 'none' }, stored: { followOmos: true, wallpaper: 'ocean', wallpaperImage: 'https://x/y.png' } }, 'none'],
+  ['OpenMasjidOS does not mention one', { path: '/admin', hash: { theme: 'dark' }, stored: { followOmos: true, wallpaper: 'ocean', wallpaperImage: 'https://x/y.png' } }, 'none'],
+  ['an OpenMasjidOS that still has them', { path: '/admin', look: { theme: 'dark', wallpaper: 'ocean' } }, 'ocean'],
+  ['OpenMasjidOS cannot be asked', { path: '/admin', stored: { followOmos: true, wallpaper: 'ocean' } }, 'ocean'],
+];
+for (const [name, arrival, wallpaper] of WALLS) {
+  test(`BACKGROUND: ${name}`, async () => {
+    assert.equal(firstFrame(arrival)['data-wallpaper'] ?? 'none', wallpaper); // index.html starts at none
+    const { attrs, store } = await settled(arrival);
+    assert.equal(attrs['data-wallpaper'], wallpaper, 'and the app agrees');
+    if (wallpaper === 'none' && (arrival.look || arrival.hash)) assert.match(store.get('omc-prefs')!, /"wallpaperImage":""/);
+  });
+}
+
+test('a real answer without a wallpaper clears it, and no answer changes nothing', async () => {
+  await settled({ path: '/admin' });
+  const { appearancePatch } = await import('./prefs');
+  assert.deepEqual(appearancePatch({}), {});
+  assert.deepEqual(appearancePatch({ accent: 'gold' }), { accent: 'gold', wallpaper: 'none', wallpaperImage: '' });
+  assert.deepEqual(appearancePatch({ wallpaper: 'none', wallpaperImage: 'https://x/y.png' }), { wallpaper: 'none', wallpaperImage: '' });
+  assert.equal(appearancePatch({ wallpaper: 'ocean', wallpaperImage: 'https://x/y.png' }).wallpaperImage, 'https://x/y.png');
+});
+
+test('A WALLPAPER IS NEVER DRAWN OVER THE MUSALLI’S SKY', async () => {
+  await settled({ path: '/admin' });
+  const { prefsStore } = await import('./prefs');
+  prefsStore.patch({ wallpaper: 'ocean', wallpaperImage: 'https://x/y.png' });
+  const { Scene } = await import('./ui');
+  assert.match(renderToStaticMarkup(createElement(Scene, { sky: true })), /^<div class="sky"/);
+  assert.match(renderToStaticMarkup(createElement(Scene, {})), /^<div class="scene-img"/);
+});
+
+test('the plain background has nothing on it, and its text passes AA', () => {
+  assert.match(HTML, /<html[^>]* data-wallpaper="none"/);
+  const css = (f: string) => fs.readFileSync(new URL(`./styles/${f}`, import.meta.url), 'utf8');
+  assert.match(css('app.css'), /\[data-wallpaper="none"\] \.scene \{ background: var\(--color-surface\); \}/);
+  assert.match(css('app.css'), /\[data-wallpaper="none"\] \.scene::after \{ content: none; \}/);
+  assert.doesNotMatch(css('tokens.css'), /data-wallpaper="none"/, 'so the musalli’s pages are not touched');
+  const light = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const theme of ['dark', 'light']) {
+    const blocks = [...css('tokens.css').matchAll(new RegExp(`\\n\\[data-theme="${theme}"\\] \\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join('');
+    const token = (name: string) => new RegExp(`${name}: (#[0-9A-Fa-f]{6})`).exec(blocks)![1];
+    for (const ink of ['--ink-scene', '--ink-scene-muted', '--ink-scene-faint']) {
+      const [hi, lo] = [light(token(ink)), light(token('--color-surface'))].sort((a, b) => b - a);
+      assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `${theme} ${ink}`);
+    }
+  }
+});
+
+test('ONLY THE LOOK LEAVES THE ADDRESS: where a link points stays', async () => {
+  const urls: string[] = [];
+  const b = browser({ path: '/companion/admin/appeals', hash: { theme: 'dark' } });
+  Object.assign(b.g.location, { search: '?focus=a1', hash: `#tab&${b.g.location.hash.slice(1)}` });
+  Object.assign(b.g.history, { replaceState: (_s: null, _t: string, url: string) => void urls.push(url) });
+  for (const [k, v] of Object.entries(b.g)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+  const { prefsStore } = (await import(`./prefs?run=${(run += 1)}`)) as typeof import('./prefs');
+  prefsStore.hydrate();
+  assert.deepEqual(urls, ['/companion/admin/appeals?focus=a1#tab']);
+  // From the root the panel opens, and main.tsx must not lose the question on the way.
+  assert.match(fs.readFileSync(new URL('./main.tsx', import.meta.url), 'utf8'), /withBase\(landing\) \+ location\.search \+ location\.hash/);
+});
+
 test('the musalli’s pages start dark, whatever the dashboard this browser once followed', () => {
   assert.equal(firstFrame({ path: '/', stored: { theme: 'light', followOmos: true } })['data-theme'], 'dark');
   assert.equal(firstFrame({ path: '/masjid', stored: { sky: 'light' } })['data-theme'], 'light', 'unless the reader chose light');

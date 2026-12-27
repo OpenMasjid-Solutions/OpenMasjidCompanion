@@ -20,7 +20,8 @@ import { api } from '../api';
 import { amount } from '../Give';
 import { Note } from '../ui';
 import { Card, Toggle } from './Card';
-import { OsFix } from './osLink';
+import { DONATIONS, clearFocus, focusFor } from './jump';
+import { OsFix, OsLink, useOsUrl } from './osLink';
 
 export interface AdminCampaign {
   /** The appeal's id in Donations. '' for a pasted link, which is known by its `url`. */
@@ -32,6 +33,8 @@ export interface AdminCampaign {
   canShow: boolean;
   /** Why it cannot take a donation. '' when it can. */
   notReady: string;
+  /** It is Donations' payment setup that is missing. */
+  needsPayments: boolean;
   /** Why we could not read it — the actual cause, not a shrug. */
   why: string;
   /** The same in one technical line. */
@@ -82,6 +85,8 @@ export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
   const [error, setError] = useState('');
   /** Read out by a screen reader, which cannot see a row change places. */
   const [said, setSaid] = useState('');
+  /** The appeal a link asked for: its key, '' for none, or null when it is not in the list. */
+  const [here, setHere] = useState<string | null>('');
   /** The control to go back to: a row that moves takes the keyboard's place with it. */
   const focusOn = useRef<string[]>([]);
 
@@ -98,6 +103,22 @@ export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
     focusOn.current = [];
     el?.focus();
   }, [busy]);
+
+  // A link to one appeal finds it and points at it. It never presses anything, above all not its switch.
+  const loaded = !!data;
+  useEffect(() => {
+    const want = loaded && data ? focusFor('appeals') : '';
+    if (!want || !data) return;
+    const found = [...data.items, ...data.available].find((c) => c.id === want);
+    setHere(found ? keyOf(found) : null);
+    if (found) {
+      const row = document.getElementById(`row-${domId(found)}`);
+      row?.scrollIntoView({ block: 'center' });
+      row?.focus({ preventScroll: true });
+    }
+    clearFocus();
+    // Only when the list first arrives: later changes to it are not another visit.
+  }, [loaded]);
 
   /** Shown at once and saved; put back if it did not save. */
   const save = async (items: AdminCampaign[], say: string, focus: string[]) => {
@@ -144,13 +165,14 @@ export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
   };
 
   return (
-    <AppealsCard data={data} busy={busy} error={error} said={said} onSave={(...a) => void save(...a)} onAddLink={addLink} onRecheck={() => void recheck()} />
+    <AppealsCard data={data} here={here} busy={busy} error={error} said={said} onSave={(...a) => void save(...a)} onAddLink={addLink} onRecheck={() => void recheck()} />
   );
 }
 
 /** The card itself. Takes its data as props so a test can draw it without a server. */
 export function AppealsCard({
   data,
+  here = '',
   busy = '',
   error = '',
   said = '',
@@ -159,6 +181,7 @@ export function AppealsCard({
   onRecheck,
 }: {
   data: AppealsData | null;
+  here?: string | null;
   busy?: string;
   error?: string;
   said?: string;
@@ -170,6 +193,7 @@ export function AppealsCard({
   const available = data?.available ?? [];
   const showing = items.filter((c) => c.canShow).length;
   const full = !!data && items.length >= data.max;
+  const linked = !!useOsUrl('/');
   const linksOnly = !!data && LINKS_ONLY.includes(data.source.code);
 
   const step = (i: number, by: -1 | 1) => {
@@ -196,6 +220,12 @@ export function AppealsCard({
         </p>
       )}
 
+      {here === null && (
+        <Note tone="warn" icon={<TriangleAlert size={16} aria-hidden="true" />}>
+          <span role="status">The appeal you were looking for isn&rsquo;t in this list. It may have been switched off or deleted in Donations.</span>
+        </Note>
+      )}
+
       {data?.source.message && (
         // Not having Donations here is a way of being set up, not a fault.
         <Note tone={linksOnly ? 'info' : 'warn'} icon={linksOnly ? undefined : <TriangleAlert size={16} aria-hidden="true" />}>
@@ -214,7 +244,7 @@ export function AppealsCard({
           <h3 className="appeal-head">In the app, in this order</h3>
           <ol className="appeal-list">
             {items.map((c, i) => (
-              <Row key={keyOf(c)} c={c} chosen>
+              <Row key={keyOf(c)} c={c} here={here === keyOf(c)} chosen>
                 {items.length > 1 && (
                   <>
                     <button
@@ -274,7 +304,7 @@ export function AppealsCard({
           {full && <p className="hint">You have {data?.max} in the app, which is the most it shows. Turn one off to choose another.</p>}
           <ul className="appeal-list">
             {available.map((c) => (
-              <Row key={keyOf(c)} c={c}>
+              <Row key={keyOf(c)} c={c} here={here === keyOf(c)}>
                 <Toggle
                   id={`on-${domId(c)}`}
                   checked={false}
@@ -307,6 +337,7 @@ export function AppealsCard({
             {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
             Check again
           </button>
+          {linked && !linksOnly && <OsLink to={DONATIONS.appeals}>Manage appeals in Donations</OsLink>}
         </div>
       )}
     </Card>
@@ -376,7 +407,7 @@ function LinkForm({ startOpen, full, max, busy, onAdd }: { startOpen: boolean; f
 const domId = (c: AdminCampaign): string => encodeURIComponent(keyOf(c));
 
 /** One appeal, and every reason it might not be on a phone. */
-function Row({ c, chosen = false, children }: { c: AdminCampaign; chosen?: boolean; children: ReactNode }): JSX.Element {
+function Row({ c, chosen = false, here, children }: { c: AdminCampaign; chosen?: boolean; here: boolean; children: ReactNode }): JSX.Element {
   // The server has worked out WHICH way it failed. Rendering its sentence beats re-deriving
   // one here from a status — "we couldn't reach it" on a link the admin has just opened in
   // their own browser names the one explanation they have already ruled out.
@@ -390,10 +421,11 @@ function Row({ c, chosen = false, children }: { c: AdminCampaign; chosen?: boole
           : c.notReady
             ? `${c.notReady}${chosen ? ' It isn’t showing in the app until then.' : ''}`
             : '';
+  const linked = !!useOsUrl('/');
   const raised = c.raised > 0 || c.goalAmount > 0 ? amount(c.raised, c.currency, '') : '';
 
   return (
-    <li className="appeal-row">
+    <li id={`row-${domId(c)}`} tabIndex={-1} className={here ? 'appeal-row appeal-row--here' : 'appeal-row'}>
       <div className="appeal-row__main">
         <div className="appeal-row__title">
           {c.title}
@@ -414,7 +446,23 @@ function Row({ c, chosen = false, children }: { c: AdminCampaign; chosen?: boole
         {problem && (
           <p className="appeal-row__note">
             <CircleAlert size={14} aria-hidden="true" />
-            {problem}
+            <span>
+              {problem}
+              {linked && c.needsPayments && (
+                <>
+                  {' '}
+                  <OsLink to={DONATIONS.payments}>Open payments in Donations</OsLink>
+                </>
+              )}
+            </span>
+          </p>
+        )}
+
+        {linked && c.id && c.health !== 'gone' && (
+          <p className="appeal-row__edit">
+            <OsLink to={DONATIONS.appeal(c.id)}>
+              Edit in Donations<span className="sr-only">: {c.title}</span>
+            </OsLink>
           </p>
         )}
 

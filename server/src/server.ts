@@ -25,7 +25,7 @@ import type { Store } from './store';
 import { getBasePath, injectBase, inlineLook, stripBasePath } from './basePath';
 import { COOKIE, MAX_AGE_MS, SSO_SESSION_MS, cookieOptions, hashPassword, makeToken, secureForRequest, tokenUser, verifyPassword, verifyToken } from './auth';
 import { LoginLimiter, dockerGateway, makeRateLimiter, visitorAddress } from './rateLimit';
-import { type Appearance, type LogoImage, clearSessionCache, fetchAppearance, fetchLogo, probePlatform, raiseAlert } from './fabric';
+import { type Appearance, type LogoImage, type MasjidProfile, clearSessionCache, fetchAppearance, fetchLogo, fetchMasjidProfile, probePlatform, raiseAlert } from './fabric';
 import { Cached, KEEP, loaded } from './cache';
 import { getSite, refreshSite, refreshSiteNow } from './site';
 import { TimetableService, type TimetableState } from './timetableService';
@@ -36,7 +36,7 @@ import { Campaigns, type Choice, MAX_CHOSEN, choiceKey, parseShareLink } from '.
 import { ANNOUNCE_MAX_CHARS, MAX_SUBSCRIPTIONS, SubscribeSchema, Subscriptions, type Vapid, sendOne, vapidKeys, vapidSubject } from './push';
 import { Analytics, VisitSchema } from './analytics';
 import { MAX_SCHEDULES, NewScheduleSchema, Schedules, nextRun } from './schedules';
-import { ContactSchema, getContact, hasAnyContact, setContact } from './contact';
+import { ContactChangeSchema, changeContact, getContact, getOsChoice, osContact, shownContact } from './contact';
 import { PushScheduler } from './pushScheduler';
 import { CalcSchema, getCalc, makePlaceLookup, setCalc } from './place';
 
@@ -233,6 +233,27 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    */
   const visitOk = makeRateLimiter(600);
 
+  // ── The masjid's profile in OpenMasjidOS ────────────────────────────────────
+  // Memory only. No answer keeps the last one, and with none ever, nothing changes.
+  const profileCache = new Cached<MasjidProfile>(async () => {
+    const p = await fetchMasjidProfile();
+    return p ? loaded(p) : KEEP;
+  }, 60_000);
+  /** What we know of it now. Waits a moment for the first answer and no longer, because the
+   *  musalli's page asks: a platform that is down must not hold that up. */
+  const osProfile = async (): Promise<MasjidProfile | undefined> => {
+    await Promise.race([profileCache.get(), new Promise((r) => setTimeout(r, 800).unref())]);
+    return profileCache.peek().value;
+  };
+  /** Display's name for the masjid, else the one in OpenMasjidOS. */
+  const masjidName = async (): Promise<string> => timetable.peek().feed?.masjidName.trim() || ((await osProfile())?.name ?? '');
+  /** The contact details a musalli sees. Asks OpenMasjidOS only if the admin chose something from it. */
+  const publicContact = async () => {
+    const choice = getOsChoice(store);
+    const own = getContact(store);
+    return choice.fields.length ? shownContact(own, choice, (await osProfile())?.contact) : own;
+  };
+
   // ── Health check ────────────────────────────────────────────────────────────
   app.get('/healthz', async () => ({ ok: true }));
 
@@ -410,7 +431,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
          */
         /** What this app is called on a home screen. The install prompt names it, so a musalli
          *  is told they are adding their masjid rather than a piece of software. */
-        installName: installName(store.get('app.name') ?? '', timetable.peek().feed?.masjidName ?? ''),
+        installName: installName(store.get('app.name') ?? '', await masjidName()),
         /**
          * How to reach the masjid, for the top of the Settings screen.
          *
@@ -419,7 +440,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
          * be a second thing to be slow on a bad connection. Empty strings are sent as empty
          * strings and the page draws nothing for them — see contact.ts.
          */
-        contact: getContact(store),
+        contact: await publicContact(),
         /** How the "Near me" tab calculates, unless the musalli chose otherwise on their own
          *  phone. Two enum values the masjid chose; nothing about anybody. See place.ts. */
         calc: getCalc(store),
@@ -506,7 +527,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
         pwa: {
           appName: store.get('app.name') ?? '',
           /** What will actually appear under the icon on a home screen. */
-          effectiveName: installName(store.get('app.name') ?? '', timetable.peek().feed?.masjidName ?? ''),
+          effectiveName: installName(store.get('app.name') ?? '', await masjidName()),
           icon: icons.status(),
         },
         remote: {
@@ -808,7 +829,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       vapid,
       { endpoint: parsed.data.endpoint, p256dh: parsed.data.keys.p256dh, auth: parsed.data.keys.auth },
       {
-        title: `Test — ${timetable.peek().feed?.masjidName || 'your masjid'}`,
+        title: `Test — ${(await masjidName()) || 'your masjid'}`,
         body: 'Notifications are working. This is the only test you will get.',
         tag: 'companion-test',
         url: getSite().publicUrl || '/',
@@ -841,7 +862,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     // A named refusal comes back with a 200, not an HTTP error: "nobody has notifications on
     // yet" is an ANSWER the panel renders as a sentence, where a 4xx would make it show a
     // generic failure instead.
-    return { data: await scheduler.announce(parsed.data.text, timetable.peek().feed?.masjidName ?? '') };
+    return { data: await scheduler.announce(parsed.data.text, await masjidName()) };
   });
 
   /**
@@ -851,12 +872,24 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    * the public bootstrap and why it is still validated as if it were hostile: it is typed into a
    * form and rendered as links on a page.
    */
-  app.get('/api/admin/contact', { preHandler: requireAdmin }, async () => ({
-    data: { contact: getContact(store) },
-  }));
+  const contactForm = () => {
+    const known = profileCache.peek().value;
+    return {
+      contact: getContact(store),
+      /** `known` false: an older OpenMasjidOS, or none that has answered. */
+      os: { known: !!known, ...getOsChoice(store), values: osContact(known?.contact) },
+    };
+  };
+
+  app.get('/api/admin/contact', { preHandler: requireAdmin }, async () => {
+    // Asked afresh, because the admin has often just changed it in OpenMasjidOS in another tab.
+    profileCache.invalidate();
+    await profileCache.get();
+    return { data: contactForm() };
+  });
 
   app.post('/api/admin/contact', { preHandler: requireAdmin }, async (req, reply) => {
-    const parsed = ContactSchema.safeParse(req.body);
+    const parsed = ContactChangeSchema.safeParse(req.body);
     if (!parsed.success) {
       // Named rather than generic: the two things a masjid can realistically get wrong here are
       // an email with no @ in it and a link that is not a link, and "something went wrong" would
@@ -867,8 +900,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
         error: field === 'email' ? 'That email address does not look right.' : 'One of those links could not be read. Please check it and try again.',
       });
     }
-    setContact(store, parsed.data);
-    return { data: { contact: parsed.data, any: hasAnyContact(parsed.data) } };
+    changeContact(store, req.body as object, parsed.data);
+    return { data: contactForm() };
   });
 
   /** The calculation method and Asr rule the "Near me" tab uses by default. See place.ts. */
@@ -1035,7 +1068,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     const feed = timetable.peek().feed;
     const manifest = buildManifest({
       appName: store.get('app.name') ?? '',
-      masjidName: feed?.masjidName ?? '',
+      masjidName: await masjidName(),
       basePath: getBasePath(),
       lang: feed?.language ?? 'en',
       theme: THEME_HEX,
@@ -1141,7 +1174,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     const name = parsed.data.name.trim();
     if (name) store.set('app.name', name);
     else store.del('app.name');
-    return { data: { appName: name, effective: installName(name, timetable.peek().feed?.masjidName ?? '') } };
+    return { data: { appName: name, effective: installName(name, await masjidName()) } };
   });
 
   // ── Static web app (built by Vite into ./public) ────────────────────────────

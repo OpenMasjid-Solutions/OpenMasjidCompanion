@@ -587,6 +587,8 @@ export interface AdminCampaign {
   canShow: boolean;
   /** Set when the appeal exists but cannot take a donation right now. */
   notReady: string;
+  /** It is Donations' payment setup that is missing, so the panel links there. */
+  needsPayments: boolean;
   /** When `health` is 'unreachable': what actually went wrong, in plain words. */
   why: string;
   /** The same thing in one technical line, for whoever can act on it. */
@@ -820,6 +822,7 @@ function row(at: Partial<AdminCampaign> & { health: Health }, c: Campaign | null
       title: c?.title ?? at.title ?? 'An appeal from Donations',
       canShow,
       notReady: at.health === 'ok' && c && !c.ready ? describeNotReady(c.readyReason) : '',
+      needsPayments: at.health === 'ok' && !!c && !c.ready && c.readyReason === 'not-configured',
       testMode: c?.testMode === true,
       goalAmount: c?.goalAmount ?? 0,
       raised: c?.raised ?? 0,

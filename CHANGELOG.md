@@ -68,7 +68,17 @@ only what a masjid would actually notice. A released section is never rewritten.
   page says why in plain words.
 - **One tap back to OpenMasjidOS.** The account menu and the sign-in page link to your dashboard, and
   instructions such as *Settings → Remote access* now open that page, at the masjid or away from it.
-  When something needs doing in Display or Donations, the message links there too.
+- **Links open the exact page.** *Prayer timetable* links to your timetable in Display, and each
+  appeal links to itself in Donations, with links to create one or finish payments when that is what
+  is missing. OpenMasjidOS can open a section of this app the same way, or point at one appeal or
+  your contact details. A link only opens a page; it never changes anything. These links need the
+  OpenMasjidOS update that adds them.
+- **Contact details from OpenMasjidOS, if you want them.** Once your masjid's profile is filled in
+  there, *Contact details* can use its phone, email, address and website. It is off until you turn it
+  on, and you pick which ones people see, because the app is public. Anything you already typed stays,
+  and anything you left blank stays hidden.
+- **A plain background in the admin panel,** matching OpenMasjidOS, which no longer has wallpapers.
+  The sky behind your prayer times is unchanged, and a wallpaper can no longer cover it.
 - **The admin page opens in your dashboard's colours straight away,** even from a bookmark, with no
   flash of dark or light first.
 - **"Your prayer timetable needs attention" clears by itself** once you have fixed the problem in

@@ -15,7 +15,7 @@ import './styles/index.css';
 // `routeOf` is what strips the tunnel prefix, so the decision below is made about the ROUTE
 // rather than a raw pathname that still carries "/companion".
 const landing = dashboardLanding(routeOf(location.pathname), OPENED_FROM_DASHBOARD);
-if (landing) history.replaceState(null, '', withBase(landing) + location.hash);
+if (landing) history.replaceState(null, '', withBase(landing) + location.search + location.hash);
 
 // Apply the persisted look and any OpenMasjidOS hand-off BEFORE the first render, so the
 // app never flashes the wrong theme at somebody in a dark prayer hall.

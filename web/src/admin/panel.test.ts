@@ -13,9 +13,10 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-(globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x', hostname: '192.168.1.31' } };
+(globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x', hostname: '192.168.1.31', pathname: '/admin', search: '' } };
 const { Panel, SignedOut, Topbar, sectionOf } = await import('./Admin');
-const { hasLinks } = await import('./ContactForm');
+const { ContactFields, changesIn, hasLinks } = await import('./ContactForm');
+const { DISPLAY, DONATIONS, focusFor, openIn, signInPath } = await import('./jump');
 const { Toggle } = await import('./Card');
 const { Figures } = await import('./Insights');
 const { AppealsCard, arrange, moved, refOf } = await import('./Appeals');
@@ -178,6 +179,7 @@ const item = (id: string, over: Partial<Item> = {}): Item => ({
   health: 'ok',
   canShow: true,
   notReady: '',
+  needsPayments: false,
   why: '',
   detail: '',
   testMode: false,
@@ -310,8 +312,8 @@ test('THE DASHBOARD IS / THROUGH THE TUNNEL AND ITS OWN ADDRESS ON THE NETWORK',
 });
 
 test('a hint is a link in a new tab, and plain words when there is nowhere to go', () => {
-  const hint = createElement(OsLink, { to: '/settings/alerts', children: 'Alerts' });
-  assert.match(at('/', hint), /^<a class="text-link" href="\/settings\/alerts" target="_blank" rel="noopener">Alerts/);
+  const hint = createElement(OsLink, { to: '/alerts', children: 'Alerts' });
+  assert.match(at('/', hint), /^<a class="text-link" href="\/alerts" target="_blank" rel="noopener">Alerts/);
   assert.match(at('/', hint), /opens in a new tab/);
   assert.equal(at('', hint), '<b>Alerts</b>');
 });
@@ -324,14 +326,17 @@ test('the remote access steps open the pages they name', () => {
 
 test('a problem comes with a link to where it is put right, when there is one', () => {
   const fix = (code: string, app: 'display' | 'donations', address = '/') => at(address, createElement(OsFix, { code, app }));
-  assert.match(fix('no_location', 'display'), /href="\/apps\/display".*Open Display in OpenMasjidOS/);
+  assert.match(fix('target_unreachable', 'display'), /href="\/apps\/display".*Open Display in OpenMasjidOS/);
+  assert.match(fix('no_location', 'display'), /href="\/open\/display\?to=%2F%3Fpage%3Dtimetables"/);
+  assert.match(fix('empty', 'display'), /href="\/open\/display\?to=%2F%3Fpage%3Dtimetables"/);
+  assert.match(fix('empty', 'donations'), /href="\/open\/donations\?to=%2Fadmin%3Fgo%3Dappeals%26open%3Dnew"/);
   assert.match(fix('not_shared', 'donations'), /href="\/apps\/donations".*Open Donations in OpenMasjidOS/);
   assert.match(fix('not_granted', 'display'), /href="\/store".*Open the App Store/);
   assert.equal(fix('timeout', 'display'), '');
   assert.equal(fix('no_location', 'display', ''), '', 'standalone');
 
   const broken = { ...status().timetable, problem: { code: 'no_location', message: 'No location.', retryable: false } };
-  assert.match(at('/', createElement(TimetablePicker, { status: broken, onChanged: () => undefined })), /No location\. <a class="text-link" href="\/apps\/display"/);
+  assert.match(at('/', createElement(TimetablePicker, { status: broken, onChanged: () => undefined })), /No location\. <a class="text-link" href="\/open\/display\?to=%2F%3Fedit%3Dmain"/);
 });
 
 test('THE SIGN-IN PAGE LINKS TO THE DASHBOARD, and not to one that is not there', () => {
@@ -341,4 +346,82 @@ test('THE SIGN-IN PAGE LINKS TO THE DASHBOARD, and not to one that is not there'
   assert.match(page('use-dashboard', '/'), /<a class="btn btn--primary btn--block" href="\/">.*OpenMasjidOS dashboard<\/a>/);
   assert.doesNotMatch(page('use-dashboard', ''), /<a /);
   assert.doesNotMatch(page('platform-down', ''), /<a /);
+});
+
+// ── Jump links ───────────────────────────────────────────────────────────────
+
+test('OUR LINKS INTO THE OTHER APPS ARE THE ONES IN THE SHARED CONTRACT', () => {
+  assert.equal(DISPLAY.timetable('main'), '/open/display?to=%2F%3Fedit%3Dmain');
+  assert.equal(DONATIONS.appeals, '/open/donations?to=%2Fadmin%3Fgo%3Dappeals');
+  assert.equal(DONATIONS.newAppeal, '/open/donations?to=%2Fadmin%3Fgo%3Dappeals%26open%3Dnew');
+  assert.equal(DONATIONS.payments, '/open/donations?to=%2Fadmin%3Fgo%3Dpayments');
+  assert.equal(DONATIONS.appeal('a1'), '/open/donations?to=%2Fadmin%3Fgo%3Dappeals%26item%3Da1');
+  // An id is data. One with an & in it must not become a second instruction to the other app.
+  const to = new URL(DONATIONS.appeal('x&open=new#y'), 'http://os').searchParams.get('to')!;
+  const there = new URL(to, 'http://app');
+  assert.equal(there.searchParams.get('item'), 'x&open=new#y');
+  assert.equal(there.searchParams.get('open'), null);
+  assert.equal(there.hash, '');
+});
+
+test('only the section a link names acts on what it asks for', () => {
+  assert.equal(focusFor('appeals', { pathname: '/admin/appeals/', search: '?focus=a%261' }), 'a&1');
+  assert.equal(focusFor('times', { pathname: '/admin/appeals', search: '?focus=contact' }), '');
+  assert.equal(focusFor('times', { pathname: '/admin/times', search: '' }), '');
+});
+
+test('signing in leads back to the page that was asked for', () => {
+  assert.equal(signInPath({ pathname: '/admin', search: '' }), '/');
+  assert.equal(signInPath({ pathname: '/admin/appeals', search: '?focus=a1' }), openIn('companion', '/admin/appeals?focus=a1'));
+});
+
+test('AN APPEAL THAT IS NOT THERE IS SAID, and one that is gets pointed at with its switch untouched', () => {
+  const list = appeals({ items: [item('a')], available: [item('b')] });
+  assert.match(drawAppeals(list, { here: null }), /isn’t in this list/);
+  const html = drawAppeals(list, { here: 'b' });
+  assert.match(html, /<li id="row-b" tabindex="-1" class="appeal-row appeal-row--here">/);
+  assert.equal(html.match(/appeal-row--here/g)!.length, 1);
+  assert.match(html, /id="on-b"[^>]*aria-checked="false"|aria-checked="false"[^>]*id="on-b"|id="on-b" type="button" role="switch" aria-checked="false"/);
+  assert.doesNotMatch(drawAppeals(list), /isn’t in this list|appeal-row--here/);
+});
+
+test('an appeal links to itself in Donations, and to payments only when those are the problem', () => {
+  const draw = (over: Partial<Item>, address = '/') =>
+    at(address, createElement(AppealsCard, { data: appeals({ items: [item('a', over)] }), onSave: () => undefined, onAddLink: async () => '', onRecheck: () => undefined }));
+  assert.match(draw({}), /go%3Dappeals%26item%3Da"/);
+  assert.doesNotMatch(draw({}), /go%3Dpayments/);
+  assert.match(draw({ canShow: false, notReady: 'Payments.', needsPayments: true }), /go%3Dpayments/);
+  assert.doesNotMatch(draw({ id: '' }), /%26item/, 'a pasted link is on some other box');
+  assert.doesNotMatch(draw({ needsPayments: true, notReady: 'Payments.' }, ''), /\/open\//, 'standalone');
+});
+
+// ── Contact details from OpenMasjidOS ────────────────────────────────────────
+
+const blank = { phone: '', email: '', address: '', website: '', whatsapp: '', instagram: '', facebook: '', x: '', youtube: '', telegram: '' };
+const theirs = { phone: '555 0100', email: 'office@m.org', address: '', website: '' };
+type Details = Parameters<typeof ContactFields>[0]['data'];
+const contactData = (contact: Partial<typeof blank> = {}, os: Partial<Details['os']> = {}): Details => ({
+  contact: { ...blank, ...contact },
+  os: { known: true, on: false, fields: [], values: theirs, ...os },
+});
+
+test('ONLY WHAT WAS CHANGED IS SAVED, so a detail from OpenMasjidOS is never copied here', () => {
+  const data = contactData({ email: 'me@m.org' }, { on: true, fields: ['phone'] });
+  assert.deepEqual(changesIn(data, data.contact, ['phone']), {});
+  assert.deepEqual(changesIn(data, { ...data.contact, x: 'x.com/m' }, ['phone']), { x: 'x.com/m' });
+  assert.deepEqual(changesIn(data, data.contact, ['phone', 'email']), { fromOs: ['email'] });
+  assert.deepEqual(changesIn(data, { ...data.contact, phone: '' }, []), { phone: '' }, 'cleared means hidden');
+});
+
+test('NOTHING FROM OPENMASJIDOS IS OFFERED AS CHOSEN UNTIL IT IS', () => {
+  const form = (d: Details) => at('/', createElement(ContactFields, { data: d }));
+  assert.match(form(contactData()), /role="switch" aria-checked="false"/);
+  assert.doesNotMatch(form(contactData()), /555 0100/);
+  const on = form(contactData({}, { on: true }));
+  assert.match(on, /Use OpenMasjidOS’s: 555 0100/);
+  assert.doesNotMatch(on, /value="555 0100"/);
+  assert.match(form(contactData({}, { on: true, fields: ['phone'] })), /value="555 0100"/);
+  assert.match(form(contactData({ phone: '1' }, { on: true })), /value="1"/);
+  assert.doesNotMatch(form(contactData({}, { known: false })), /role="switch"/, 'an older OpenMasjidOS');
+  assert.match(form(contactData({}, { on: true, values: { phone: '', email: '', address: '', website: '' } })), /href="\/settings\/profile"/);
 });

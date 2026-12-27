@@ -369,6 +369,36 @@ export async function fetchAppearance(): Promise<Appearance | null> {
   }
 }
 
+/** What we use of the masjid's profile in OpenMasjidOS. Never its time zone, currency or position:
+ *  Display is the only source for anything that touches a prayer time. */
+export interface MasjidProfile {
+  name: string;
+  /** Unchecked text. `contact.ts` decides what of it may be shown. */
+  contact: Record<string, unknown>;
+}
+
+/** The masjid's profile, or null when there is no answer: an older OpenMasjidOS (404), or one that
+ *  is down. Kept in memory by the caller and never written to the volume. */
+export async function fetchMasjidProfile(): Promise<MasjidProfile | null> {
+  if (!ssoConfigured()) return null;
+  warnIfCleartextSecret();
+  try {
+    const signal = AbortSignal.timeout(4000);
+    const res = await fetch(`${config.omosBaseUrl}/api/fabric/masjid`, {
+      headers: { 'x-openmasjid-app-secret': config.omosAppSecret },
+      signal,
+      redirect: 'error',
+    });
+    if (!res.ok) return null;
+    const j = (await readJson(res, JSON_MAX_BYTES, signal)) as Record<string, unknown> | null;
+    if (!j || typeof j !== 'object' || j.v !== 1) return null;
+    return { name: typeof j.name === 'string' ? j.name.trim().slice(0, 200) : '', contact: j };
+  } catch (err) {
+    log.debug(`masjid profile lookup failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
 /** A logo big enough to derive a 512px app icon from, and nowhere near big enough to be a
  *  problem on a Pi. The platform re-encodes on upload, so a real one is far under this. */
 const LOGO_MAX_BYTES = 1_500_000;
