@@ -107,13 +107,13 @@ fabric:
 alerts:
   - id: timetable-unavailable
     label: Prayer times source unavailable
-    description: Prayer times haven't come through from OpenMasjid Display for several hours, so phones show the last ones received. Check that Display is running and its timetable still exists.
+    description: Phones are showing saved prayer times because OpenMasjid Display hasn't sent new ones for several hours, so check that Display is running and its timetable still exists.
   - id: push-failing
     label: Prayer notifications failing
-    description: Most prayer reminders are being rejected by the phones' push services, not just one dead handset. Musallis may get no reminders until it is looked at.
+    description: Most prayer reminders are failing to reach phones, so musallis may miss them until someone checks this app's reminders page.
   - id: test
     label: Test alert
-    description: A test you trigger from the app (Settings → "Send me a test alert") to confirm OpenMasjidOS is reaching you by email or webhook.
+    description: A test you send from this app's Advanced page to check that OpenMasjidOS alerts reach you.
 
 # ── Deliberate absences, each load-bearing ────────────────────────────────────
 # NO `settings:` — install is one-click. The only question worth asking at install is
