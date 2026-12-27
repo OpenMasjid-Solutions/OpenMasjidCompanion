@@ -624,10 +624,10 @@ const down = (code: string, status = 503) => ({ status, body: { fabric_error: { 
 const hrefs = async (c: Campaigns) => (await c.publicTiles()).map((t) => t.href);
 const pasted = (...slugs: string[]) => slugs.map((s) => `${OWN}/${s}`);
 
-test('the call is donations/appeals/list, with our secret and an empty body', () =>
+test('the call is donations/appeals/list, with our secret and nothing in use', () =>
   withBox(async (box) => {
     const view = await box.boot().adminView();
-    assert.deepEqual(box.calls, [{ url: 'POST /api/fabric/app/donations/appeals/list', secret: 'our-secret', body: '{}' }]);
+    assert.deepEqual(box.calls, [{ url: 'POST /api/fabric/app/donations/appeals/list', secret: 'our-secret', body: '{"using":[]}' }]);
     assert.deepEqual(view, { source: { code: '', message: '' }, items: [], available: [], truncated: false, max: 12 });
   }));
 
@@ -844,6 +844,51 @@ test('FIFTY PHONES COST ONE BROKER CALL, and a masjid with no appeals costs none
     await c.refresh();
     for (let i = 0; i < 5; i++) await c.publicTiles();
     assert.equal(box.calls.length, 2);
+  }));
+
+test('DONATIONS IS TOLD WHICH OF ITS APPEALS WE SHOW, and when we stop', () =>
+  withBox(async (box) => {
+    box.reply.body = listing([appeal('roof'), appeal('eid')]);
+    const last = () => JSON.parse(box.calls.at(-1)!.body);
+    const c = box.boot();
+    c.set([{ id: 'cmp_eid' }, { id: 'cmp_roof' }]);
+    await c.adminView();
+    assert.deepEqual(last(), { using: ['cmp_eid', 'cmp_roof'] });
+
+    // A new order is not news. A change is, without waiting for the next poll.
+    c.set([{ id: 'cmp_roof' }, { id: 'cmp_eid' }]);
+    await c.adminView();
+    assert.equal(box.calls.length, 1);
+    c.set([{ id: 'cmp_roof' }]);
+    await c.adminView();
+    assert.deepEqual(last(), { using: ['cmp_roof'] });
+
+    // A pasted link to another site is not one of theirs.
+    const elsewhere = parseShareLink('https://127.0.0.1:1/roof');
+    assert.ok(elsewhere.ok);
+    c.set([{ id: 'cmp_roof' }, { link: elsewhere.link }]);
+    await c.refresh();
+    assert.deepEqual(last(), { using: ['cmp_roof'] });
+
+    // The last one goes while a list is still on its way: the phones that open next pass it on.
+    const slow = c.refresh();
+    c.set([]);
+    await slow;
+    assert.deepEqual(last(), { using: ['cmp_roof'] });
+    const realNow = Date.now;
+    Date.now = () => realNow() + 61_000;
+    try {
+      const calls = box.calls.length;
+      assert.deepEqual(await c.publicTiles(), []);
+      await until(() => box.calls.length > calls);
+      assert.deepEqual(last(), { using: [] });
+      await c.refresh(); // settles the one in flight
+      const told = box.calls.length;
+      await c.publicTiles();
+      assert.equal(box.calls.length, told, 'and then nobody asks again');
+    } finally {
+      Date.now = realNow;
+    }
   }));
 
 test('EVERY BROKER FAILURE HAS ITS OWN SENTENCE, and none is about prayer times', () =>

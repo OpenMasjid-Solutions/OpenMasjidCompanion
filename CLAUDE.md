@@ -617,7 +617,9 @@ emails or messages a musalli, ever.
 Two sources, one ordered list of up to 12, read by `server/src/campaigns.ts`:
 
 - **`donations/appeals` over the broker** — the Donations on this box, and the normal case. One
-  method, `POST /api/fabric/app/donations/appeals/list` with `{}`:
+  method, `POST /api/fabric/app/donations/appeals/list` with `{ "using": ["<id>", …] }`, the appeals
+  we have turned on (`[]` for none; sent again as soon as that changes, and ignored by an older
+  Donations, which uses it to warn before one of them is hidden or deleted):
 
   ```jsonc
   {

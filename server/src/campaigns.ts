@@ -618,6 +618,8 @@ export class Campaigns {
   private readonly feed = new Cached<Feed | null>(() => this.fetchFeed(), TTL_MS, TTL_MS);
   /** Why the last list failed; null when it worked. */
   private failure: BrokerFailure | null = null;
+  /** The choice has changed and Donations has not heard yet. */
+  private untold = false;
   /** One cache per link, keyed by the full URL so re-pasting a link under a different base is a
    *  different entry rather than a silently shared one. */
   private cache = new Map<string, Cached<Campaign | null>>();
@@ -650,6 +652,12 @@ export class Campaigns {
     return [...this.chosen];
   }
 
+  /** The appeals on this box that we show. Donations names us beside them, and warns before one is
+   *  hidden or deleted. An older Donations ignores it. */
+  private using(): string[] {
+    return this.chosen.flatMap((c) => ('id' in c ? [c.id] : []));
+  }
+
   /**
    * Replace the whole ordered list.
    *
@@ -657,11 +665,18 @@ export class Campaigns {
    * endpoints that each mutate it would need to agree about what happens when two of them race.
    */
   set(chosen: Choice[]): void {
+    const before = this.using();
     this.save(chosen.slice(0, MAX_CHOSEN));
     // A link pasted for an appeal on this very box is the same appeal, so it becomes one now
     // rather than at the next poll — but only on the word of a list that is current.
     const feed = this.failure ? null : this.feed.peek().value;
     if (feed) this.adoptLinks(feed);
+    // Tell Donations now: once nothing is chosen, nothing else would ever ask again.
+    const after = this.using();
+    if (after.length !== before.length || after.some((id) => !before.includes(id))) {
+      this.untold = true;
+      this.feed.invalidate();
+    }
   }
 
   private save(chosen: Choice[]): void {
@@ -675,12 +690,15 @@ export class Campaigns {
   }
 
   private async fetchFeed(): Promise<Load<Feed | null>> {
-    const res = await brokerCall('donations', 'appeals', 'list', {}, parseFeed);
+    const using = this.using();
+    const res = await brokerCall('donations', 'appeals', 'list', { using }, parseFeed);
     if (!res.ok) {
       this.failure = res.failure;
       return ABSENT.has(res.failure.code) ? loaded(null) : KEEP;
     }
     this.failure = null;
+    // Not if the choice changed while we were asking: that one still has to be told.
+    if (using.join('\n') === this.using().join('\n')) this.untold = false;
     this.adoptLinks(res.data);
     return loaded(res.data);
   }
@@ -781,7 +799,11 @@ export class Campaigns {
    * badges it clearly, and the admin is warned here — deciding for them would be a step too far.
    */
   async publicTiles(): Promise<PublicTile[]> {
-    if (this.chosen.length === 0) return []; // nothing to show, so nothing to ask
+    if (this.chosen.length === 0) {
+      // Nothing to show, so nothing to ask, unless Donations still thinks otherwise.
+      if (this.untold) void this.feed.get();
+      return [];
+    }
     return (await this.rows()).rows.flatMap((r) => (r.tile ? [r.tile] : []));
   }
 

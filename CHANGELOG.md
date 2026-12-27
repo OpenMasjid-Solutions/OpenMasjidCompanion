@@ -61,6 +61,8 @@ only what a masjid would actually notice. A released section is never rewritten.
   copying links. Links you already saved move over by themselves, in the same order, and a new
   appeal is never shown until you turn it on. Needs an OpenMasjid Donations that shares its appeals;
   until you update it, your saved links keep working.
+- **Donations knows which appeals this app shows.** It can say "Used by Companion" beside them and
+  warn you before you hide or delete one. Needs an OpenMasjid Donations that supports it.
 - **Appeals keep up with Donations.** Rename an appeal or change your web address and the app follows.
   If Donations is not shared over the internet yet, the page says so, and your choices appear by
   themselves once it is. An appeal on another Donations site can still be added by its link.
