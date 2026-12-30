@@ -27,29 +27,34 @@ import { withBase } from '../base';
 import { navigate } from '../App';
 import { usePrefs } from '../prefs';
 import { AppSymbol, knownApp } from './AppSymbol';
+import { clockText, launchLook, type Clock, type Look } from './look';
 import { Menu } from './Menu';
 import { DashboardAddress, useOsUrl } from './osLink';
 
 interface Section {
   id: string;
   label: string;
+  /** One line under the page's title. */
+  about: string;
+  /** What else somebody may type to find it. */
+  also: string;
   Icon: LucideIcon;
 }
 
 /** The rail. The id is the end of the address: `/admin/notices`. */
 const PAGES = [
-  { id: 'overview', label: 'Overview', Icon: Gauge },
-  { id: 'times', label: 'Prayer times', Icon: CalendarClock },
-  { id: 'notices', label: 'Announcements', Icon: Megaphone },
-  { id: 'appeals', label: 'Appeals', Icon: HandCoins },
-  { id: 'reminders', label: 'Reminders', Icon: BellRing },
+  { id: 'overview', label: 'Overview', about: 'How your app is getting on.', also: 'home dashboard visits statistics', Icon: Gauge },
+  { id: 'times', label: 'Prayer times', about: 'The timetable your app shows, from OpenMasjid Display.', also: 'salah adhan iqamah jumuah', Icon: CalendarClock },
+  { id: 'notices', label: 'Announcements', about: 'Messages to the phones that signed up, now or on a schedule.', also: 'notice notification send scheduled', Icon: Megaphone },
+  { id: 'appeals', label: 'Appeals', about: 'The donation appeals people see in your app.', also: 'donate giving fundraising campaign', Icon: HandCoins },
+  { id: 'reminders', label: 'Reminders', about: 'How prayer reminders are doing on people’s phones.', also: 'push notifications phones test', Icon: BellRing },
 ] as const satisfies readonly Section[];
 
 /** The pages behind Settings, at the foot of the rail. */
 const SETTINGS = [
-  { id: 'contact', label: 'Contact details', Icon: MapPin },
-  { id: 'share', label: 'Share & poster', Icon: QrCode },
-  { id: 'advanced', label: 'Advanced', Icon: SlidersHorizontal },
+  { id: 'contact', label: 'Contact details', about: 'How people can reach your masjid.', also: 'phone email address website whatsapp instagram facebook youtube telegram settings', Icon: MapPin },
+  { id: 'share', label: 'Share & poster', about: 'Get your app onto people’s phones, and see how it is used.', also: 'qr code print link app name icon visits settings', Icon: QrCode },
+  { id: 'advanced', label: 'Advanced', about: 'Settings you will rarely need.', also: 'remote access calculation method near me month maghrib test alert settings', Icon: SlidersHorizontal },
 ] as const satisfies readonly Section[];
 
 export const SECTIONS = [...PAGES, ...SETTINGS];
@@ -58,7 +63,7 @@ export type SectionId = (typeof SECTIONS)[number]['id'];
 /** Plain `/admin`, and anything we don't know, is the overview. */
 export const sectionOf = (path: string): SectionId => SECTIONS.find((s) => path === `/admin/${s.id}`)?.id ?? 'overview';
 export const inSettings = (section: SectionId): boolean => SETTINGS.some((s) => s.id === section);
-const pathOf = (id: SectionId): string => (id === 'overview' ? '/admin' : `/admin/${id}`);
+export const pathOf = (id: SectionId): string => (id === 'overview' ? '/admin' : `/admin/${id}`);
 
 /** The contact form had its place under Prayer times until it moved to Settings. A link made before
  *  that still finds it. */
@@ -66,15 +71,15 @@ export const movedTo = (path: string, search: string): string =>
   path === '/admin/times' && new URLSearchParams(search).get('focus') === 'contact' ? `/admin/contact${search}` : '';
 
 /** A link to one of our own pages, without loading the panel again. */
-export function PageLink({ to, current, className, children, onGo }: { to: SectionId; current?: boolean; className?: string; children: ReactNode; onGo?: () => void }): JSX.Element {
+export function PageLink({ to, query = '', current, className, children, onGo }: { to: SectionId; query?: string; current?: boolean; className?: string; children: ReactNode; onGo?: () => void }): JSX.Element {
   const go = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab or window, as asked
     e.preventDefault();
-    navigate(pathOf(to));
+    navigate(pathOf(to) + query);
     onGo?.();
   };
   return (
-    <a href={withBase(pathOf(to))} className={className} aria-current={current ? 'page' : undefined} onClick={go}>
+    <a href={withBase(pathOf(to) + query)} className={className} aria-current={current ? 'page' : undefined} onClick={go}>
       {children}
     </a>
   );
@@ -87,17 +92,17 @@ export interface ShellApp {
   name: string;
   running: boolean;
 }
-export interface ShellInfo {
+export interface ShellInfo extends Look {
   masjidName: string;
   /** Null when OpenMasjidOS has not said: standalone, an older version, or not answering. */
   apps: ShellApp[] | null;
 }
 const NOTHING: ShellInfo = { masjidName: '', apps: null };
 
-/** Asked on arrival and on the way back to this tab. A plain fetch and not `api`: this is only
+/** Asked on arrival, on the way back to this tab, and every half minute, as the theme is. A plain fetch and not `api`: this is only
  *  decoration, and one refused in the background must not raise "your sign-in has timed out". */
 export function useShellInfo(signedIn: boolean): ShellInfo {
-  const [info, setInfo] = useState(NOTHING);
+  const [info, setInfo] = useState<ShellInfo>(() => ({ ...NOTHING, ...launchLook() }));
   useEffect(() => {
     if (!signedIn) return;
     let alive = true;
@@ -106,15 +111,19 @@ export function useShellInfo(signedIn: boolean): ShellInfo {
       try {
         const res = await fetch(withBase('/api/admin/shell'), { credentials: 'same-origin' });
         const body = (await res.json()) as { data?: ShellInfo };
-        if (alive && res.ok && body.data) setInfo(body.data);
+        const { data } = body;
+        // Over what was there: an older OpenMasjidOS says nothing of the style or the clock.
+        if (alive && res.ok && data) setInfo((was) => ({ ...was, ...data }));
       } catch {
         // The bar keeps what it had.
       }
     };
     void load();
+    const timer = setInterval(load, 30_000);
     document.addEventListener('visibilitychange', load);
     return () => {
       alive = false;
+      clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
   }, [signedIn]);
@@ -132,7 +141,7 @@ function AppTab({ app }: { app: ShellApp }): JSX.Element {
   return (
     <a className="c-apptab" href={href} {...TOP} aria-label={label} title={label}>
       <AppSymbol id={app.id} />
-      <i className={app.running ? 'c-dot c-dot--ok' : 'c-dot'} aria-hidden="true" />
+      <i className={app.running ? 'c-dot c-dot--ok' : 'c-dot c-dot--off'} aria-hidden="true" />
     </a>
   );
 }
@@ -147,7 +156,7 @@ function OwnTab({ name }: { name: string }): JSX.Element {
   );
 }
 
-export function TopBar({ info = NOTHING, children }: { info?: ShellInfo; children?: ReactNode }): JSX.Element {
+export function TopBar({ info = NOTHING, search, children }: { info?: ShellInfo; search?: ReactNode; children?: ReactNode }): JSX.Element {
   const hosted = useContext(DashboardAddress) !== '';
   const home = useOsUrl('/');
   const apps = info.apps ?? [];
@@ -182,24 +191,26 @@ export function TopBar({ info = NOTHING, children }: { info?: ShellInfo; childre
         <bdi>{info.masjidName}</bdi>
       </span>
       <div className="c-tray">
-        <Clock />
+        {search}
+        {info.clock?.show !== false && <ClockWidget clock={info.clock} />}
         {children}
       </div>
     </header>
   );
 }
 
-/** The time and date where this computer is, as on every OpenMasjid settings page. */
-function Clock(): JSX.Element {
+/** The dashboard's clock. For the bar only: prayer times never go by it. */
+function ClockWidget({ clock }: { clock?: Clock }): JSX.Element {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 5_000);
     return () => clearInterval(timer);
   }, []);
+  const { time, date } = clockText(now, clock);
   return (
     <div className="clock-widget" role="group" aria-label="Clock">
-      <span className="clock-time">{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
-      <span className="clock-date">{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+      <span className="clock-time">{time}</span>
+      <span className="clock-date">{date}</span>
     </div>
   );
 }

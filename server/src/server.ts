@@ -78,8 +78,14 @@ export function makePush(store: Store, timetable: TimetableService): PushParts {
     () => getSite().publicUrl,
     schedules,
   );
+  scheduler.onAnnounced = (text, { sent, audience }, at) =>
+    store.setJson(KEY_RECENT, [{ text, at, sent, audience }, ...recentAnnouncements(store)].slice(0, 5));
   return { subs, vapid, scheduler, schedules };
 }
+
+const KEY_RECENT = 'announce.recent';
+/** The last few announcements that went out. The words and the counts, never who got one. */
+export const recentAnnouncements = (store: Store) => store.getJson<{ text: string; at: number; sent: number; audience: number }[]>(KEY_RECENT, []);
 
 export interface ServerDeps {
   store: Store;
@@ -562,7 +568,17 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
    *  has not told us, which is a standalone install, an older version or an outage, never an error. */
   app.get('/api/admin/shell', { preHandler: requireAdmin }, async () => {
     const shell = (await shellCache.get()).value;
-    return { data: { masjidName: shell?.masjidName || (await masjidName()), apps: shell?.apps ?? null } };
+    const look = shell ?? appearanceCache.peek().value;
+    return {
+      data: {
+        // OpenMasjidOS's own answer even when it is blank, so the bar reads the same in every app.
+        // On our own, the App name typed here is the only name there is.
+        masjidName: shell ? shell.masjidName : (await masjidName()) || (store.get('app.name') ?? ''),
+        apps: shell?.apps ?? null,
+        style: look?.style,
+        clock: look?.clock,
+      },
+    };
   });
 
   /** "Check again" — the admin has just turned Remote access on in another tab and is looking
@@ -812,6 +828,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
          *  real number and not the subscriber count. */
         audience: subs.all().filter((r) => r.prefs.announcements).length,
         lastAnnouncedAt: scheduler.lastAnnouncedAt,
+        /** The last few sent, newest first, for the Overview. */
+        recent: recentAnnouncements(store),
         maxChars: ANNOUNCE_MAX_CHARS,
         lastRunAt: scheduler.lastRunAt,
         lastSentAt: scheduler.lastSentAt,

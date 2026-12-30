@@ -457,9 +457,29 @@ test('THE ADMIN PAGE ARRIVES WEARING THE DASHBOARD’S LOOK, and the musalli’s
   }
 });
 
+test('the style and the clock come with it, and through the relay', async () => {
+  const s = await scenario();
+  const clock = { show: false, hour24: true, timezone: '' };
+  s.platform.appearance = { theme: 'dark', style: 'plain', clock };
+  try {
+    const { body } = await s.app.inject({ method: 'GET', url: '/admin' });
+    assert.match(body, /__OMOS_LOOK__=\{"theme":"dark","style":"plain","clock":\{"show":false,"hour24":true,"timezone":""\}\}<\/script>/);
+    const relay = await s.app.inject({ method: 'GET', url: '/api/public/appearance' });
+    assert.deepEqual(relay.json<{ data: unknown }>().data, { theme: 'dark', style: 'plain', clock });
+  } finally {
+    await s.cleanup();
+  }
+});
+
 test('a look that is not plain words never reaches the page', async () => {
   const s = await scenario();
-  s.platform.appearance = { theme: '</script><script>alert(1)//', wallpaper: '"};alert(1)//', accent: 'gold' };
+  s.platform.appearance = {
+    theme: '</script><script>alert(1)//',
+    wallpaper: '"};alert(1)//',
+    accent: 'gold',
+    style: '</script><script>alert(1)//',
+    clock: { show: true, hour24: true, timezone: '</script><script>alert(1)//' },
+  };
   try {
     const { body } = await s.app.inject({ method: 'GET', url: '/admin' });
     assert.match(body, /__OMOS_LOOK__=\{"accent":"gold"\}<\/script>/);

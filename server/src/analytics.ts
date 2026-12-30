@@ -81,6 +81,9 @@ export interface Breakdown {
    *  counting" rather than presenting two days as a trend. */
   days: number;
   windowDays: number;
+  /** Every day of the window, oldest first. 0 is a quiet day; null is one before the first visit we
+   *  still hold, when we cannot say nobody came. */
+  perDay: { day: string; count: number | null }[];
 }
 
 export class Analytics {
@@ -143,6 +146,14 @@ export class Analytics {
     const devices = this.tally<Device>('device', since);
     const total = devices.reduce((sum, r) => sum + r.count, 0);
     const days = (this.store.db.prepare('SELECT COUNT(DISTINCT day) AS d FROM visits WHERE day >= ?').get(since) as { d: number }).d;
+    const first = (this.store.db.prepare('SELECT MIN(day) AS d FROM visits').get() as { d: string | null }).d;
+    const counts = new Map(
+      (this.store.db.prepare('SELECT day, SUM(n) AS count FROM visits WHERE day >= ? GROUP BY day').all(since) as { day: string; count: number }[]).map((r) => [r.day, r.count]),
+    );
+    const perDay = Array.from({ length: WINDOW_DAYS }, (_, i) => {
+      const day = dayOf(at - (WINDOW_DAYS - 1 - i) * 86_400_000);
+      return { day, count: first !== null && day >= first ? (counts.get(day) ?? 0) : null };
+    });
     return {
       devices,
       browsers: this.tally<Browser>('browser', since),
@@ -150,6 +161,7 @@ export class Analytics {
       total,
       days,
       windowDays: WINDOW_DAYS,
+      perDay,
     };
   }
 }

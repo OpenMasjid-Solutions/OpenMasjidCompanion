@@ -82,6 +82,9 @@ export interface Prefs {
  */
 export const OPENED_FROM_DASHBOARD = typeof location !== 'undefined' && /(?:^|[#&])omos=/.test(location.hash);
 
+/** The fragment itself, kept for the admin panel (admin/look.ts), which loads after it is cleared. */
+export const LAUNCH_HASH = typeof location === 'undefined' ? '' : location.hash;
+
 declare global {
   interface Window {
     /** The dashboard's look, written into the admin page by our server (basePath.ts). */

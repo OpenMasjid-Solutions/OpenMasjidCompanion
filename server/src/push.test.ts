@@ -745,8 +745,11 @@ test('AN ANNOUNCEMENT GOES TO EVERYONE WHO WANTS ONE, and to nobody who does not
     // silence at prayer times is not the same as being unreachable.
     s.subs.put(sub('https://push.example/quiet', { prayers: [], adhan: false, beforeIqamah: null, announcements: true }), now);
 
+    const told: unknown[] = [];
+    s.scheduler.onAnnounced = (text, { sent, audience }, at) => told.push([text, sent, audience, at]);
     const r = await s.scheduler.announce('Jumuʿah is at 1:30 this week.', 'Masjid An-Noor', now);
     assert.equal(r.refused, '');
+    assert.deepEqual(told, [['Jumuʿah is at 1:30 this week.', 2, 2, now]], 'the Overview hears of it, once');
     assert.equal(r.audience, 2);
     assert.equal(r.sent, 2);
     assert.deepEqual(
@@ -924,6 +927,23 @@ test('a subscription written before announcements existed is opted in', async ()
     assert.equal(r.sent, 1);
   } finally {
     s.cleanup();
+  }
+});
+
+test('THE LAST FIVE ANNOUNCEMENTS ARE KEPT, newest first, with counts and nobody named', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-recent-'));
+  const store = new Store(dir);
+  try {
+    const { makePush, recentAnnouncements } = await import('./server');
+    const { TimetableService } = await import('./timetableService');
+    const { scheduler } = makePush(store, new TimetableService(store));
+    for (let n = 1; n <= 6; n += 1) scheduler.onAnnounced(`Notice ${n}`, { refused: '', sent: n, failed: 0, pruned: 0, audience: 9 }, n);
+    const recent = recentAnnouncements(store);
+    assert.deepEqual(recent.map((r) => r.text), ['Notice 6', 'Notice 5', 'Notice 4', 'Notice 3', 'Notice 2']);
+    assert.deepEqual(recent[0], { text: 'Notice 6', at: 6, sent: 6, audience: 9 });
+  } finally {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

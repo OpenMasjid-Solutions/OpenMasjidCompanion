@@ -498,7 +498,19 @@ that are not ours: our source code, and an appeal added by a pasted link.
 
 **The top bar's app tabs** come from `GET /api/fabric/shell` (`fetchShell`), relayed to a signed-in
 admin as `GET /api/admin/shell` and kept in memory for 15 seconds, never on the volume. Any failure, or
-an older OpenMasjidOS, leaves just our own tab. A tab goes to `/open/<appId>`, running or not.
+an older OpenMasjidOS, leaves just our own tab. A tab goes to `/open/<appId>`, running or not; a stopped
+app keeps its tab with a grey dot. The same answer has the masjid's name for the middle of the bar (blank
+stays blank; with no answer at all, Display's name or our App name), `style` and `clock`.
+
+**Colorful or Plain, and the clock.** `style` (`colorful`, the default, or `plain`) and `clock`
+(`show`, `hour24`, `timezone`, '' for the device's own) come from `#omos=`, the look in the admin page,
+`/api/public/appearance` and `/api/fabric/shell`. Admin sets `data-style` on `<html>` before the first
+frame and removes it on leaving (`look.ts`). They are OpenMasjidOS's settings: we never store or change
+them. One we cannot read is dropped by itself and costs nothing else.
+
+**Search** (`Search.tsx`, `find.ts`; `/` or Ctrl+K) covers our own pages, announcements and appeals, then the apps and
+pages of OpenMasjidOS. Its last row goes to `<OpenMasjidOS>/?search=1&q=<query>` in the same tab.
+Standalone, it covers only our own.
 
 **Jump links** (`web/src/admin/jump.ts`) reach another app through `/open/<appId>?to=<path>` in
 OpenMasjidOS, so we never need its address. Targets are a path and query, never a `#hash`. **They
@@ -763,10 +775,13 @@ OpenMasjidOS's console layout (`Shell.tsx`): a 50px top bar with the app tabs, a
 page at a time, each with an address. The design is the platform's: change it there first.
 
 - **Overview** (`/admin`): what still needs doing (Remote access until it is on, a timetable until one is
-  chosen, a timetable problem), then four figures that link to their pages.
+  chosen, a timetable problem), four figures that link to their pages, daily visits for 30 days, today's
+  prayer times, quick actions, recent announcements and the appeals showing. **Every figure is real:** a
+  dash or a plain sentence where there is none, and in the chart a quiet day (0) is not the same as a
+  day before counting began (`null`).
 - **Prayer times** (`times`): the timetable picker.
 - **Announcements** (`notices`): the one-off announcement, and the **standing announcements** with their
-  next-send times.
+  next-send times. The last five sent are kept in settings (text, time, how many phones) for the Overview.
 - **Appeals** (`appeals`): a switch per appeal, saved as it is pressed; up and down buttons for the
   order; why anything is hidden; test-mode warnings; a folded box for a link from another site.
 - **Reminders** (`reminders`): how reminders are doing (count, test, privacy). On a phone the rail is a bar
@@ -804,7 +819,9 @@ musalli half; it refines this section rather than replacing it.
 - **The admin panel has its own stylesheet, `web/src/admin/admin.css`,** with OpenMasjidOS's console
   tokens and the Inter font. It loads with the admin page only, and every rule sits under `.console` so
   none can reach a musalli's screen; `shell.test.ts` holds that and the contrast of every accent.
-  Admin styling goes there, never in `app.css`, `tokens.css` or `glass.css`.
+  Admin styling goes there, never in `app.css`, `tokens.css` or `glass.css`. **Colorful** wears this app's
+  coral (`#f5824f` with ink `#240c03` in dark, `#bd3f12` with white in light) in place of the dashboard's
+  accent, under `[data-style="colorful"]`; **Plain** is the console look with that accent.
 - **Inherit the live appearance via the Fabric** (§6.2) so the app tracks the dashboard's
   theme/wallpaper/accent; standalone falls back to its own setting.
 - The musalli page is the identity of this app: calm, generous type, `font-variant-numeric:

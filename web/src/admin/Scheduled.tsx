@@ -41,7 +41,7 @@ interface Schedule {
   nextAt: number | null;
 }
 
-interface Listing {
+export interface Listing {
   timezone: string;
   max: number;
   maxChars: number;

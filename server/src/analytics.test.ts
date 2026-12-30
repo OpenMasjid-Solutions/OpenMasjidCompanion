@@ -110,6 +110,28 @@ test('THE WINDOW IS A WINDOW — older days are not counted in it', () => {
   store.close();
 });
 
+test('EVERY DAY HAS ITS OWN COUNT: a quiet day is 0, and one from before we started is not', () => {
+  const store = freshStore();
+  const a = new Analytics(store);
+  const now = Date.parse('2026-08-29T10:00:00Z');
+  assert.ok(a.breakdown(now).perDay.every((d) => d.count === null), 'nothing counted yet');
+  a.record(visit(), now - 3 * DAY);
+  a.record(visit({ device: 'android' }), now - 3 * DAY);
+  a.record(visit(), now - DAY);
+  const { perDay, total } = a.breakdown(now);
+  assert.equal(perDay.length, WINDOW_DAYS);
+  assert.deepEqual([perDay[0].day, perDay[0].count], ['2026-07-31', null]);
+  assert.deepEqual(perDay.slice(-5), [
+    { day: '2026-08-25', count: null },
+    { day: '2026-08-26', count: 2 },
+    { day: '2026-08-27', count: 0 },
+    { day: '2026-08-28', count: 1 },
+    { day: '2026-08-29', count: 0 },
+  ]);
+  assert.equal(perDay.reduce((sum, d) => sum + (d.count ?? 0), 0), total);
+  store.close();
+});
+
 test('nothing is kept past the retention window, and pruning is not optional', () => {
   const store = freshStore();
   const a = new Analytics(store);

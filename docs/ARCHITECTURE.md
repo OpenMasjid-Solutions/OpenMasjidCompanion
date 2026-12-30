@@ -2036,3 +2036,19 @@ The rules are in CLAUDE.md §6.2, §11 and §12. The reasons that are not obviou
   Back does not bounce through it. OpenMasjidOS in the wild keeps sending the old one.
 - **Links in the same tab made leaving easy,** so unsaved contact details or a half-written announcement
   now ask first. Moving between our own pages never asks, because nothing is lost.
+
+## Colorful, the Overview's figures and search (after 0.3.1-dev.12)
+
+- **The style is read from a kept copy of the launch fragment.** `prefs.ts` takes `#omos=` out of the
+  address before the admin chunk has loaded, so `LAUNCH_HASH` keeps what it said. It is the only line
+  outside `admin/` this needed, and nothing a musalli sees reads it.
+- **`data-style` sits on `<html>` but belongs to Admin.** It is set in a layout effect, so there is no
+  frame without it, and removed on the way out, so Back to the prayer times leaves nothing behind.
+- **The chart tells nought from unknown.** The visits table has no row for a quiet day and none for a day
+  before counting began. `perDay` separates them by the first row held, so the chart never draws a claim.
+- **Recent announcements are remembered from now on.** Nothing kept them before, so the list starts empty
+  after the update. Only the last five, and never who received them.
+- **The Overview re-reads the public timetable with `cache: 'reload'`.** The route may be reused for a
+  minute, so a timetable chosen a moment ago showed as "no times for today".
+- **The search is a port of OpenMasjidOS's.** Results and keys should feel the same in every app: change
+  it there first.

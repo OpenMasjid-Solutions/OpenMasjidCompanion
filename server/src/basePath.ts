@@ -28,6 +28,8 @@
  * it per request without an await.
  */
 
+import type { Appearance } from './fabric';
+
 /**
  * Normalise a path to `''` or `/seg[/seg…]` — leading slash, no trailing slash.
  *
@@ -101,6 +103,8 @@ export interface InlineLook {
   theme?: 'dark' | 'light' | 'system';
   wallpaper?: string;
   accent?: string;
+  style?: Appearance['style'];
+  clock?: Appearance['clock'];
 }
 
 /**
@@ -109,10 +113,10 @@ export interface InlineLook {
  * Written into a script tag, so only plain lowercase words get through. The wallpaper IMAGE is
  * left to the relay: it can be large, and it is not what makes a page flash.
  */
-export function inlineLook(a: { theme?: string; wallpaper?: string; accent?: string }): InlineLook {
+export function inlineLook(a: Appearance): InlineLook {
   const word = (v: string | undefined) => (v && /^[a-z0-9-]{1,40}$/.test(v) ? v : undefined);
   const theme = a.theme === 'dark' || a.theme === 'light' || a.theme === 'system' ? a.theme : undefined;
-  return { theme, wallpaper: word(a.wallpaper), accent: word(a.accent) }; // JSON drops the undefined
+  return { theme, wallpaper: word(a.wallpaper), accent: word(a.accent), style: a.style, clock: a.clock }; // both checked in fabric.ts; JSON drops the undefined
 }
 
 /**

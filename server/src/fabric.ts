@@ -338,9 +338,28 @@ export interface Appearance {
   wallpaperImage?: string;
   accent?: string;
   lang?: string;
+  /** Not in an OpenMasjidOS from before it had the choice. */
+  style?: Style;
+  clock?: Clock;
 }
 
 const APPEARANCE_KEYS = ['theme', 'wallpaper', 'wallpaperImage', 'accent', 'lang'] as const;
+
+/** Each app in its own colour, or all of them plain. And the dashboard's clock, as every app's top bar
+ *  shows it: `timezone` '' is the browser's own. Both are left out when they make no sense. */
+const LookSchema = {
+  style: z.enum(['colorful', 'plain']).optional().catch(undefined),
+  clock: z
+    .object({ show: z.boolean(), hour24: z.boolean(), timezone: z.string().regex(/^[\w+/-]{0,64}$/) })
+    .optional()
+    .catch(undefined),
+};
+type Style = 'colorful' | 'plain';
+export interface Clock {
+  show: boolean;
+  hour24: boolean;
+  timezone: string;
+}
 
 /** Keep only known keys, only strings, each length-capped. Exported for its own test. */
 export function pickAppearance(raw: unknown): Appearance {
@@ -353,7 +372,8 @@ export function pickAppearance(raw: unknown): Appearance {
     // sanitises it again before it reaches a CSS url() — see prefs.ts safeImageUrl.
     if (typeof v === 'string') out[k] = v.slice(0, k === 'wallpaperImage' ? 4096 : 64);
   }
-  return out;
+  const { style, clock } = z.object(LookSchema).parse(src);
+  return { ...out, ...(style && { style }), ...(clock && { clock }) };
 }
 
 /** The dashboard's current look, or null if we could not reach it. Public on the platform, so
@@ -408,9 +428,10 @@ const ShellSchema = z.object({
   apps: z
     .array(z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/i), name: z.string().transform((s) => s.trim().slice(0, 60)), running: z.boolean() }))
     .transform((a) => a.slice(0, 50)),
+  ...LookSchema,
 });
-/** What the admin panel's top bar shows of OpenMasjidOS. Its time zone is left behind on purpose:
- *  Display is the only source for that. */
+/** What the admin panel's top bar shows of OpenMasjidOS. The masjid's time zone is left behind on
+ *  purpose: Display is the only source for that. The clock's is only for the clock. */
 export type OsShell = Omit<z.infer<typeof ShellSchema>, 'v'>;
 
 /** The dashboard's app list, or null when there is no answer: an older OpenMasjidOS (404), or one
@@ -427,7 +448,9 @@ export async function fetchShell(): Promise<OsShell | null> {
     });
     if (!res.ok) return null;
     const parsed = ShellSchema.safeParse(await readJson(res, JSON_MAX_BYTES, signal));
-    return parsed.success ? { masjidName: parsed.data.masjidName, apps: parsed.data.apps } : null;
+    if (!parsed.success) return null;
+    const { masjidName, apps, style, clock } = parsed.data;
+    return { masjidName, apps, style, clock };
   } catch (err) {
     log.debug(`app list lookup failed: ${err instanceof Error ? err.message : String(err)}`);
     return null;

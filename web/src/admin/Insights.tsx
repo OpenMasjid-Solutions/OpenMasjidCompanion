@@ -27,13 +27,15 @@ import { Note } from '../ui';
 import { Card } from './Card';
 import type { BrowserId, Device, Mode } from '../platform';
 
-interface Breakdown {
+export interface Breakdown {
   devices: { key: Device; count: number }[];
   browsers: { key: BrowserId; count: number }[];
   modes: { key: Mode; count: number }[];
   total: number;
   days: number;
   windowDays: number;
+  /** Oldest first. null is a day from before anything was counted. */
+  perDay: { day: string; count: number | null }[];
 }
 
 /**

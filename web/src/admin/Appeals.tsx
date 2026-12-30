@@ -79,7 +79,8 @@ export const refOf = (c: AdminCampaign): { id: string } | { link: string } => (c
 /** Donations is not here to list anything, so a link is the only way to add an appeal. */
 const LINKS_ONLY = ['not_granted', 'target_not_installed', 'not_embedded'];
 
-export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
+/** `visit` changes each time a link arrives at the panel, which may point at an appeal. */
+export function Appeals({ visit, onChanged }: { visit: number; onChanged: () => void }): JSX.Element {
   const [data, setData] = useState<AppealsData | null>(null);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -117,8 +118,8 @@ export function Appeals({ onChanged }: { onChanged: () => void }): JSX.Element {
       row?.focus({ preventScroll: true });
     }
     clearFocus();
-    // Only when the list first arrives: later changes to it are not another visit.
-  }, [loaded]);
+    // Later changes to the list are not another visit.
+  }, [loaded, visit]);
 
   /** Shown at once and saved; put back if it did not save. */
   const save = async (items: AdminCampaign[], say: string, focus: string[]) => {
@@ -404,6 +405,13 @@ function LinkForm({ startOpen, full, max, busy, onAdd }: { startOpen: boolean; f
 }
 
 /** Safe inside an `id` attribute, whatever is in the link. */
+/** "£1,200 raised of £5,000", or '' when there is nothing to say. */
+export function raisedText(c: AdminCampaign): string {
+  if (!(c.raised > 0 || c.goalAmount > 0)) return '';
+  const raised = `${amount(c.raised, c.currency, '')} raised`;
+  return c.goalAmount > 0 ? `${raised} of ${amount(c.goalAmount, c.currency, '')}` : raised;
+}
+
 const domId = (c: AdminCampaign): string => encodeURIComponent(keyOf(c));
 
 /** One appeal, and every reason it might not be on a phone. */
@@ -422,7 +430,7 @@ function Row({ c, chosen = false, here, children }: { c: AdminCampaign; chosen?:
             ? `${c.notReady}${chosen ? ' It isn’t showing in the app until then.' : ''}`
             : '';
   const linked = !!useOsUrl('/');
-  const raised = c.raised > 0 || c.goalAmount > 0 ? amount(c.raised, c.currency, '') : '';
+  const raised = raisedText(c);
 
   return (
     <li id={`row-${domId(c)}`} tabIndex={-1} className={here ? 'appeal-row appeal-row--here' : 'appeal-row'}>
@@ -431,11 +439,7 @@ function Row({ c, chosen = false, here, children }: { c: AdminCampaign; chosen?:
           {c.title}
           {chosen && <span className={c.canShow ? 'badge badge--ok' : 'badge badge--warn'}>{c.canShow ? 'Showing' : 'Hidden'}</span>}
         </div>
-        {raised && (
-          <div className="appeal-row__raised tnum">
-            {c.goalAmount > 0 ? `${raised} raised of ${amount(c.goalAmount, c.currency, '')}` : `${raised} raised`}
-          </div>
-        )}
+        {raised && <div className="appeal-row__raised tnum">{raised}</div>}
         {c.url && (
           // Our own Donations opens in this tab like every OpenMasjid app. A pasted link is somebody else's site.
           <a className="appeal-row__url" href={c.url} {...(c.id ? { target: '_top' } : { target: '_blank', rel: 'noopener noreferrer' })}>

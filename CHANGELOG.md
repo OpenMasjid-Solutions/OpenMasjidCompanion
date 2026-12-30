@@ -98,6 +98,17 @@ only what a masjid would actually notice. A released section is never rewritten.
   own. Everything you could do before is still there, and old links still work.
 - **The panel asks before you leave** with contact details or an announcement you have not saved or sent.
   The app on people's phones looks and works exactly as before.
+- **The admin panel has colour.** Each OpenMasjid app now has its own, and Companion's is coral: on
+  buttons, the open page and the heading of every page. Prefer it quiet? Choose *Plain* in OpenMasjidOS
+  and it looks as it did. The app on people's phones does not change.
+- **A fuller *Overview*.** Daily visits for the last 30 days, today's prayer times, the announcements you
+  sent last, the appeals people can see, and buttons for the things you do most. Announcements sent
+  before this update are not listed.
+- **Search from anywhere in the panel.** Press */* or Ctrl+K, or the search button at the top, to find a
+  page, an announcement, an appeal or another OpenMasjid app. It can pass your search on to OpenMasjidOS.
+- **Your masjid's name is in the middle of the top bar,** and the clock follows your OpenMasjidOS
+  settings: hidden, 12 or 24 hour, and its time zone. Style and clock need the OpenMasjidOS update that
+  adds them.
 - The admin panel says when the app has no room for more phones to sign up, and gives clearer advice
   when it cannot read from Display or an appeal link is cut short.
 

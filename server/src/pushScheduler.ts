@@ -341,6 +341,8 @@ export class PushScheduler {
   /** ms epoch of the last announcement, for the cooldown. In memory on purpose: a restart is
    *  not a double-send, and the guard exists for the double-tap that happens in one session. */
   lastAnnouncedAt = 0;
+  /** Told of each announcement that went out, whether typed or scheduled. */
+  onAnnounced: (text: string, result: AnnounceResult, at: number) => void = () => undefined;
   /** The admin has been told about the present run of failures. */
   private alerted = false;
   /** An alert OpenMasjidOS has not accepted yet, and when to offer it again. */
@@ -591,6 +593,7 @@ export class PushScheduler {
     // The TEXT is not logged. It is the masjid's message to its congregation, and a log is a
     // file somebody else may read; the counts are what an operator actually needs.
     log.info(`announcement sent to ${result.sent} of ${result.audience} phones (${result.pruned} pruned, ${result.failed} failed)`);
+    this.onAnnounced(body, result, now);
     return result;
   }
 

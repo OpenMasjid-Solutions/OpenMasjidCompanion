@@ -12,7 +12,7 @@
  * OpenMasjidOS's own console layout (Shell.tsx): its top bar, a rail of pages, and Settings with a
  * list of its own. What is rarely touched is under Settings, Advanced.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { stripBase } from '../base';
 import { navigate } from '../App';
@@ -29,6 +29,7 @@ import { Announcements, Reminders, usePush } from './Notifications';
 import { Overview } from './Overview';
 import { MorePages, PageLink, Rail, SECTIONS, SettingsNav, Shell, TopBar, inSettings, movedTo, sectionOf, useShellInfo, type SectionId } from './Shell';
 import { Insights } from './Insights';
+import { Search } from './Search';
 import { ContactForm } from './ContactForm';
 import { CalcForm } from './CalcForm';
 import { Card } from './Card';
@@ -61,8 +62,13 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
    * render would therefore go stale the moment it mattered — so this listens for itself.
    */
   const [subRoute, setSubRoute] = useState(() => stripBase(location.pathname).replace(/\/+$/, ''));
+  /** Counts every arrival, also at the page that is already open: a link may point at something on it. */
+  const [visit, setVisit] = useState(0);
   useEffect(() => {
-    const on = () => setSubRoute(stripBase(location.pathname).replace(/\/+$/, ''));
+    const on = () => {
+      setSubRoute(stripBase(location.pathname).replace(/\/+$/, ''));
+      setVisit((n) => n + 1);
+    };
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);
   }, []);
@@ -73,6 +79,15 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   }, [subRoute]);
 
   const shellInfo = useShellInfo(signedIn);
+  // On the page itself, like the theme, and before the first frame is drawn. Off again on the way out:
+  // the musalli's pages have a look of their own.
+  const style = shellInfo.style ?? 'colorful';
+  useLayoutEffect(() => {
+    document.documentElement.dataset.style = style;
+    return () => {
+      delete document.documentElement.dataset.style;
+    };
+  }, [style]);
 
   // ── The state of everything this app depends on ────────────────────────────
   const [status, setStatus] = useState<AdminStatus | null>(null);
@@ -139,7 +154,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   if (state && state.kind !== 'in') {
     return (
       <DashboardAddress.Provider value={state.session.sso.dashboard}>
-        <Shell bar={<TopBar />}>
+        <Shell bar={<TopBar info={shellInfo} />}>
           <Auth state={state} onSignedIn={refresh} />
         </Shell>
       </DashboardAddress.Provider>
@@ -170,7 +185,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
     <DashboardAddress.Provider value={session.sso.dashboard}>
       <Shell
         bar={
-          <TopBar info={shellInfo}>
+          <TopBar info={shellInfo} search={<Search apps={shellInfo.apps} />}>
             <MorePages section={section} />
             <AccountMenu username={session.username} version={version} onSignedOut={refresh} />
           </TopBar>
@@ -178,7 +193,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
         rail={<Rail section={section} />}
         notice={expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
       >
-        <Panel section={section} status={status} statusError={statusError} loadStatus={loadStatus} />
+        <Panel section={section} visit={visit} status={status} statusError={statusError} loadStatus={loadStatus} />
       </Shell>
     </DashboardAddress.Provider>
   );
@@ -207,11 +222,13 @@ export function SignedOut({ onSignIn, busy, error }: { onSignIn: () => void; bus
 /** Everything under the top bar. Takes its data as props so a test can draw it without a server. */
 export function Panel({
   section,
+  visit = 0,
   status,
   statusError,
   loadStatus,
 }: {
   section: SectionId;
+  visit?: number;
   status: AdminStatus | null;
   statusError: string;
   loadStatus: () => Promise<void>;
@@ -226,6 +243,7 @@ export function Panel({
         ? 'Your prayer timetable needs attention.'
         : 'Everything is set up. Changes show the next time someone opens the app.';
   const overview = section === 'overview';
+  const { label, about, Icon } = SECTIONS.find((s) => s.id === section)!;
 
   // Each page starts at its top. Before anything a link asked to be shown, which waits for its data.
   const body = useRef<HTMLDivElement>(null);
@@ -237,15 +255,18 @@ export function Panel({
     <main className="c-main" id="c-main" tabIndex={-1}>
       <div className="c-page">
         {inSettings(section) && <SettingsNav section={section} />}
-        <div className="c-page__body" ref={body}>
+        <div className={overview ? 'c-page__body c-page__body--wide' : 'c-page__body'} ref={body}>
           <div className="page-head">
-            <h1 className="page-title">
-              {!overview ? SECTIONS.find((s) => s.id === section)?.label : needed ? 'Set up your app' : 'Your masjid’s app'}
-            </h1>
-            {overview && <p className="page-sub">{sub}</p>}
+            <span className="page-head__icon">
+              <Icon size={20} strokeWidth={1.6} aria-hidden="true" />
+            </span>
+            <div>
+              <h1 className="page-title">{!overview ? label : needed ? 'Set up your app' : 'Your masjid’s app'}</h1>
+              <p className={overview ? 'page-sub' : 'page-sub page-sub--about'}>{overview ? sub : about}</p>
+            </div>
           </div>
           {status ? (
-            <Sections section={section} status={status} loadStatus={loadStatus} />
+            <Sections section={section} visit={visit} status={status} loadStatus={loadStatus} />
           ) : statusError ? (
             <StatusFailed error={statusError} onRetry={loadStatus} />
           ) : (
@@ -259,7 +280,7 @@ export function Panel({
 
 /** Every section, with only the open one showing: a half-typed announcement has to survive a look
  *  at another section, so the rest are hidden rather than taken away. */
-function Sections({ section, status, loadStatus }: { section: SectionId; status: AdminStatus; loadStatus: () => Promise<void> }): JSX.Element {
+function Sections({ section, visit, status, loadStatus }: { section: SectionId; visit: number; status: AdminStatus; loadStatus: () => Promise<void> }): JSX.Element {
   const { remote, timetable, pwa } = status;
   const remoteCard = <RemoteAccess status={remote} onChanged={loadStatus} />;
   /** What the reminder and announcement cards may be waiting for. */
@@ -298,7 +319,7 @@ function Sections({ section, status, loadStatus }: { section: SectionId; status:
     notices: <Announcements push={push} watch={watch} />,
     reminders: <Reminders push={push} />,
     contact: <ContactForm />,
-    appeals: <Appeals onChanged={loadStatus} />,
+    appeals: <Appeals visit={visit} onChanged={loadStatus} />,
     share: (
       <>
         <Share

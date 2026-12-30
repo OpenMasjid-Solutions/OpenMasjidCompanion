@@ -29,6 +29,8 @@ export interface PushStatus {
   /** Those who have not turned announcements off — the real size of a broadcast. */
   audience: number;
   lastAnnouncedAt: number;
+  /** The last few sent, newest first. */
+  recent: { text: string; at: number; sent: number; audience: number }[];
   maxChars: number;
   lastRunAt: number;
   lastSentAt: number;

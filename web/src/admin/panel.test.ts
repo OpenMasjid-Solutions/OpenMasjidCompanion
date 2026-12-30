@@ -98,6 +98,7 @@ test('THE FIGURES ARE VISITS, NOT PHONES', () => {
         total: 7,
         days: 7,
         windowDays: 30,
+        perDay: [],
       },
     }),
   );
@@ -115,7 +116,7 @@ test('REMOTE ACCESS IS THE FIRST STEP UNTIL IT IS ON, THEN MOVES TO ADVANCED', (
   const off = status({ enabled: false });
   assert.equal(cards(off, 'overview')[0], 'Turn on Remote access');
   assert.ok(!cards(off, 'advanced').includes('Turn on Remote access'));
-  assert.deepEqual(cards(status(), 'overview'), []);
+  assert.deepEqual(cards(status(), 'overview'), ['Daily visits', 'Today’s prayer times', 'Quick actions', 'Recent announcements', 'Appeals showing']);
   assert.deepEqual(cards(status(), 'times'), ['Prayer timetable']);
   assert.deepEqual(cards(status(), 'contact'), ['Contact details']);
   // Standalone has no timetable to choose from, so that page says why instead of being empty.
