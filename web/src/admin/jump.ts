@@ -23,7 +23,7 @@ export const DONATIONS = {
 };
 
 /** What a link to this section asked to be shown, or ''. */
-export function focusFor(section: 'times' | 'appeals', at: { pathname: string; search: string } = window.location): string {
+export function focusFor(section: 'contact' | 'appeals', at: { pathname: string; search: string } = window.location): string {
   if (stripBase(at.pathname).replace(/\/+$/, '') !== `/admin/${section}`) return '';
   return new URLSearchParams(at.search).get('focus') ?? '';
 }

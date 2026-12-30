@@ -14,10 +14,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 (globalThis as { window?: unknown }).window = { __OMOS_BASE__: '', location: { origin: 'https://x', hostname: '192.168.1.31', pathname: '/admin', search: '' } };
-const { Panel, SignedOut, Topbar, sectionOf } = await import('./Admin');
+const { Panel, SignedOut } = await import('./Admin');
+const { Rail, movedTo, sectionOf } = await import('./Shell');
 const { ContactFields, changesIn, hasLinks } = await import('./ContactForm');
 const { DISPLAY, DONATIONS, focusFor, openIn, signInPath } = await import('./jump');
 const { Toggle } = await import('./Card');
+const { SaveBar } = await import('./SaveBar');
 const { Figures } = await import('./Insights');
 const { AppealsCard, arrange, moved, refOf } = await import('./Appeals');
 
@@ -40,7 +42,7 @@ function status(over: { id?: string; enabled?: boolean; configured?: boolean; ca
   };
 }
 
-const draw = (s: Status | null, statusError = '', section: Parameters<typeof Panel>[0]['section'] = 'times') =>
+const draw = (s: Status | null, statusError = '', section: Parameters<typeof Panel>[0]['section'] = 'overview') =>
   renderToStaticMarkup(createElement(Panel, { section, status: s, statusError, loadStatus: async () => undefined }));
 
 /** The titles of the cards somebody can see with this section open. */
@@ -109,17 +111,15 @@ test('A SIGN-IN THAT RAN OUT COMES WITH A BUTTON', () => {
   assert.match(html, /<button[^>]*>Sign in again</);
 });
 
-test('the panel carries the app’s own name', () => {
-  const html = renderToStaticMarkup(createElement(Topbar));
-  assert.match(html, /OpenMasjid Companion/);
-  assert.match(html, /topclock-time/);
-});
-
 test('REMOTE ACCESS IS THE FIRST STEP UNTIL IT IS ON, THEN MOVES TO ADVANCED', () => {
   const off = status({ enabled: false });
-  assert.equal(cards(off, 'times')[0], 'Turn on Remote access');
+  assert.equal(cards(off, 'overview')[0], 'Turn on Remote access');
   assert.ok(!cards(off, 'advanced').includes('Turn on Remote access'));
-  assert.deepEqual(cards(status(), 'times'), ['Prayer timetable', 'Contact details']);
+  assert.deepEqual(cards(status(), 'overview'), []);
+  assert.deepEqual(cards(status(), 'times'), ['Prayer timetable']);
+  assert.deepEqual(cards(status(), 'contact'), ['Contact details']);
+  // Standalone has no timetable to choose from, so that page says why instead of being empty.
+  assert.deepEqual(cards(status({ configured: false, enabled: false }), 'times'), ['Running on its own']);
   assert.deepEqual(cards(status(), 'advanced'), ['Shared over the internet', 'Month view', 'Test alert']);
   // The method is only ours to ask for when Display is too old to say it.
   assert.ok(cards(status({ calcFromDisplay: false }), 'advanced').includes('Near me times'));
@@ -128,13 +128,18 @@ test('REMOTE ACCESS IS THE FIRST STEP UNTIL IT IS ON, THEN MOVES TO ADVANCED', (
 test('one section is open and marked, and the rest are kept on the page but hidden', () => {
   const html = draw(status(), '', 'share');
   assert.equal(html.match(/aria-current="page"/g)?.length, 1);
-  assert.match(html, /<a href="\/admin\/share" class="settings-nav__item is-active" aria-current="page"/);
-  assert.equal(html.match(/<div class="stack" hidden="">/g)?.length, 4);
+  assert.match(html, /<a href="\/admin\/share" aria-current="page"/);
+  assert.equal(html.match(/<div class="stack" hidden="">/g)?.length, 7);
+  assert.doesNotMatch(draw(status(), '', 'times'), /st-nav/, 'only Settings has a list of its own');
+  const rail = renderToStaticMarkup(createElement(Rail, { section: 'share' }));
+  assert.match(rail, /<a href="\/admin\/contact" class="c-rail__item" aria-current="page">.*Settings/);
+  assert.equal(rail.match(/aria-current="page"/g)?.length, 1);
+  assert.equal(rail.match(/<a /g)?.length, 6);
 });
 
-test('an address with no section, or one we do not know, opens the first', () => {
+test('an address with no section, or one we do not know, opens the overview', () => {
   assert.equal(sectionOf('/admin/advanced'), 'advanced');
-  for (const path of ['/admin', '/admin/nothing', '/admin/share/x', '/']) assert.equal(sectionOf(path), 'times');
+  for (const path of ['/admin', '/admin/nothing', '/admin/share/x', '/']) assert.equal(sectionOf(path), 'overview');
 });
 
 test('A SOCIAL LINK ALREADY SAVED OPENS THE LINKS, and the four main details do not', () => {
@@ -241,6 +246,12 @@ test('twelve is the most, and it says why the other switches do nothing', () => 
   assert.doesNotMatch(html, /aria-checked="true" aria-label="[^"]*" disabled/, 'turning one off still works');
 });
 
+test('our own Donations opens in this tab, and somebody else’s site in a new one', () => {
+  const html = drawAppeals(appeals({ items: [item('a'), link('https://x.org/r')] }));
+  assert.match(html, /href="https:\/\/m\.org\/donations\/a" target="_top"/);
+  assert.match(html, /href="https:\/\/x\.org\/r" target="_blank" rel="noopener noreferrer"/);
+});
+
 test('EVERY REASON AN APPEAL IS HIDDEN IS ON THE SCREEN', () => {
   const hidden = { canShow: false };
   const html = drawAppeals(
@@ -311,15 +322,14 @@ test('THE DASHBOARD IS / THROUGH THE TUNNEL AND ITS OWN ADDRESS ON THE NETWORK',
   for (const nowhere of ['', 'nonsense', 'javascript:alert(1)']) assert.equal(osAddress(nowhere, '/', 'x'), '', nowhere);
 });
 
-test('a hint is a link in a new tab, and plain words when there is nowhere to go', () => {
+test('a hint is a link in this same tab, and plain words when there is nowhere to go', () => {
   const hint = createElement(OsLink, { to: '/alerts', children: 'Alerts' });
-  assert.match(at('/', hint), /^<a class="text-link" href="\/alerts" target="_blank" rel="noopener">Alerts/);
-  assert.match(at('/', hint), /opens in a new tab/);
+  assert.match(at('/', hint), /^<a class="text-link" href="\/alerts" target="_top">Alerts<\/a>$/);
   assert.equal(at('', hint), '<b>Alerts</b>');
 });
 
 test('the remote access steps open the pages they name', () => {
-  const html = at('http://192.168.1.31', createElement(Panel, { section: 'times', status: status({ enabled: false }), statusError: '', loadStatus: async () => undefined }));
+  const html = at('http://192.168.1.31', createElement(Panel, { section: 'overview', status: status({ enabled: false }), statusError: '', loadStatus: async () => undefined }));
   assert.match(html, /href="http:\/\/192\.168\.1\.31\/settings\/remote"/);
   assert.match(html, /href="http:\/\/192\.168\.1\.31\/apps\/companion"/);
 });
@@ -366,8 +376,14 @@ test('OUR LINKS INTO THE OTHER APPS ARE THE ONES IN THE SHARED CONTRACT', () => 
 
 test('only the section a link names acts on what it asks for', () => {
   assert.equal(focusFor('appeals', { pathname: '/admin/appeals/', search: '?focus=a%261' }), 'a&1');
-  assert.equal(focusFor('times', { pathname: '/admin/appeals', search: '?focus=contact' }), '');
-  assert.equal(focusFor('times', { pathname: '/admin/times', search: '' }), '');
+  assert.equal(focusFor('contact', { pathname: '/admin/appeals', search: '?focus=contact' }), '');
+  assert.equal(focusFor('contact', { pathname: '/admin/contact', search: '' }), '');
+});
+
+test('A LINK MADE BEFORE THE CONTACT FORM MOVED STILL FINDS IT', () => {
+  assert.equal(movedTo('/admin/times', '?focus=contact'), '/admin/contact?focus=contact');
+  assert.equal(focusFor('contact', { pathname: '/admin/contact', search: '?focus=contact' }), 'contact');
+  for (const [path, search] of [['/admin/times', ''], ['/admin/times', '?focus=x'], ['/admin/contact', '?focus=contact']]) assert.equal(movedTo(path, search), '');
 });
 
 test('signing in leads back to the page that was asked for', () => {
@@ -424,4 +440,11 @@ test('NOTHING FROM OPENMASJIDOS IS OFFERED AS CHOSEN UNTIL IT IS', () => {
   assert.match(form(contactData({ phone: '1' }, { on: true })), /value="1"/);
   assert.doesNotMatch(form(contactData({}, { known: false })), /role="switch"/, 'an older OpenMasjidOS');
   assert.match(form(contactData({}, { on: true, values: { phone: '', email: '', address: '', website: '' } })), /href="\/settings\/profile"/);
+});
+
+test('changes bring up Undo and Save, and nothing to save shows neither', () => {
+  const bar = (dirty: boolean) => renderToStaticMarkup(createElement(SaveBar, { dirty, saving: false, onUndo: () => undefined, onSave: () => undefined }));
+  assert.equal(bar(false), '');
+  assert.match(bar(true), />Undo<.*>Save changes</);
+  assert.doesNotMatch(at('/', createElement(ContactFields, { data: contactData({ phone: '1' }) })), /Save changes/);
 });

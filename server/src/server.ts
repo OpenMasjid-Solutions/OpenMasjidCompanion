@@ -25,7 +25,7 @@ import type { Store } from './store';
 import { getBasePath, injectBase, inlineLook, stripBasePath } from './basePath';
 import { COOKIE, MAX_AGE_MS, SSO_SESSION_MS, cookieOptions, hashPassword, makeToken, secureForRequest, tokenUser, verifyPassword, verifyToken } from './auth';
 import { LoginLimiter, dockerGateway, makeRateLimiter, visitorAddress } from './rateLimit';
-import { type Appearance, type LogoImage, type MasjidProfile, clearSessionCache, fetchAppearance, fetchLogo, fetchMasjidProfile, probePlatform, raiseAlert } from './fabric';
+import { type Appearance, type LogoImage, type MasjidProfile, type OsShell, clearSessionCache, fetchAppearance, fetchLogo, fetchMasjidProfile, fetchShell, probePlatform, raiseAlert } from './fabric';
 import { Cached, KEEP, loaded } from './cache';
 import { getSite, refreshSite, refreshSiteNow } from './site';
 import { TimetableService, type TimetableState } from './timetableService';
@@ -551,6 +551,18 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
         },
       },
     };
+  });
+
+  const shellCache = new Cached<OsShell>(async () => {
+    const s = await fetchShell();
+    return s ? loaded(s) : KEEP;
+  }, 15_000);
+
+  /** The top bar: the masjid's name and the apps beside this one. `apps` is null when OpenMasjidOS
+   *  has not told us, which is a standalone install, an older version or an outage, never an error. */
+  app.get('/api/admin/shell', { preHandler: requireAdmin }, async () => {
+    const shell = (await shellCache.get()).value;
+    return { data: { masjidName: shell?.masjidName || (await masjidName()), apps: shell?.apps ?? null } };
   });
 
   /** "Check again" — the admin has just turned Remote access on in another tab and is looking

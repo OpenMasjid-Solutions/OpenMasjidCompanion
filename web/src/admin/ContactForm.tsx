@@ -18,12 +18,14 @@
  * somebody turns it on, and then each detail is chosen.
  */
 import { useEffect, useState } from 'react';
-import { Check, Save } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { Card, SettingRow, Toggle } from './Card';
 import { clearFocus, focusFor } from './jump';
 import { OsLink } from './osLink';
+import { SaveBar } from './SaveBar';
+import { focusMain } from './Shell';
 
 const EMPTY = {
   phone: '',
@@ -113,7 +115,7 @@ export function ContactForm(): JSX.Element {
   }, []);
 
   useEffect(() => {
-    if (!data || focusFor('times') !== 'contact') return;
+    if (!data || focusFor('contact') !== 'contact') return;
     const first = document.getElementById('contact-phone');
     first?.scrollIntoView({ block: 'center' });
     first?.focus({ preventScroll: true });
@@ -178,8 +180,16 @@ export function ContactFields({ data }: { data: ContactData }): JSX.Element {
       setForm({ ...EMPTY, ...r.data.contact });
       setPicked(r.data.os.fields);
       setOutcome('Saved.');
+      focusMain();
     }
     setSaving(false);
+  };
+
+  const undo = () => {
+    setForm({ ...EMPTY, ...saved.contact });
+    setPicked(saved.os.fields);
+    touched();
+    focusMain(); // the bar goes away with the keyboard's place in it
   };
 
   /** Under a box: where its detail comes from, or the offer to take it from OpenMasjidOS. */
@@ -298,18 +308,9 @@ export function ContactFields({ data }: { data: ContactData }): JSX.Element {
           </details>
 
           {error && <p className="form-error">{error}</p>}
-          {outcome && (
-            <div style={{ marginBlockStart: '0.7rem' }}>
-              <Note icon={<Check size={16} aria-hidden="true" />}>{outcome}</Note>
-            </div>
-          )}
+          <div role="status">{outcome && <Note icon={<Check size={16} aria-hidden="true" />}>{outcome}</Note>}</div>
 
-          <div className="card-actions">
-            <button className="btn btn--primary" onClick={() => void save()} disabled={saving}>
-              {saving ? <span className="spinner" /> : <Save size={15} aria-hidden="true" />}
-              Save contact details
-            </button>
-          </div>
+          <SaveBar dirty={Object.keys(changesIn(saved, form, picked)).length > 0} saving={saving} onUndo={undo} onSave={() => void save()} />
         </>
   );
 }

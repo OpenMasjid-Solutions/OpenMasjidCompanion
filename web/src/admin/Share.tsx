@@ -52,8 +52,7 @@ export function Share({ publicUrl, enabled, masjidName, onPoster }: { publicUrl:
     >
       {!enabled || !publicUrl ? (
         <Note tone="warn" icon={<TriangleAlert size={16} aria-hidden="true" />}>
-          Turn on Remote access first, under Prayer times &amp; masjid. Until then the code would only work on your own
-          wifi.
+          Turn on Remote access first, on the Overview page. Until then the code would only work on your own wifi.
         </Note>
       ) : (
         <>

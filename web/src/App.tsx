@@ -45,7 +45,7 @@ import { TabBar, type Tab } from './Tabs';
  * chunk's URL resolves against the injected `<base href>` — so it loads correctly under the
  * tunnel prefix too, with nothing baked in at build time.
  */
-const Admin = lazy(() => import('./admin/Admin'));
+const Admin = lazy(() => import('./admin/entry'));
 
 /** The routes this app answers. Anything else renders the not-found state rather than a
  *  blank page — a mistyped or stale link should say so. */

@@ -492,13 +492,20 @@ panel's only: the musalli's sky is our own design and nothing is ever drawn over
 
 **Links back to OpenMasjidOS** go through `web/src/admin/osLink.tsx`: `/` through the tunnel, the
 platform's own address on the LAN, plain words when there is neither. The LAN address is sent only in
-`/api/session`, and never to a request from outside.
+`/api/session`, and never to a request from outside. **OpenMasjidOS and every OpenMasjid app open in
+the same tab** (`target="_top"`). `_blank` is only for sites
+that are not ours: our source code, and an appeal added by a pasted link.
+
+**The top bar's app tabs** come from `GET /api/fabric/shell` (`fetchShell`), relayed to a signed-in
+admin as `GET /api/admin/shell` and kept in memory for 15 seconds, never on the volume. Any failure, or
+an older OpenMasjidOS, leaves just our own tab. A tab goes to `/open/<appId>`, running or not.
 
 **Jump links** (`web/src/admin/jump.ts`) reach another app through `/open/<appId>?to=<path>` in
 OpenMasjidOS, so we never need its address. Targets are a path and query, never a `#hash`. **They
 only open a page: nothing may save, send or switch until somebody presses it.** Ours are the
-`/admin/<section>` addresses, `/admin/times?focus=contact` and `/admin/appeals?focus=<id>`; `focus`
-is cleared once used, and an unknown id gets a plain notice.
+`/admin/<section>` addresses (§11), `/admin/contact?focus=contact` and `/admin/appeals?focus=<id>`;
+`focus` is cleared once used, and an unknown id gets a plain notice. The older
+`/admin/times?focus=contact` is still sent out by OpenMasjidOS and must keep leading there.
 
 ### 6.2a The masjid's profile
 
@@ -752,24 +759,27 @@ the one secret that *does* belong on the volume; never log the private key).
 
 ## 11. Admin panel
 
-One settings page in OpenMasjidOS's own layout (`.settings-layout`, copied from the platform's
-`packages/ui`: change it there first), with a section per address, `/admin/<id>`:
+OpenMasjidOS's console layout (`Shell.tsx`): a 50px top bar with the app tabs, a rail of icons, and one
+page at a time, each with an address. The design is the platform's: change it there first.
 
-- **Prayer times & masjid** (`times`, and plain `/admin`): turning on Remote access until that is
-  done, the timetable picker, contact details.
-- **Announcements & reminders** (`notices`): the one-off announcement, the **standing
-  announcements** with their next-send times, and how reminders are doing (count, test, privacy).
-- **Donation appeals** (`appeals`): a switch per appeal, saved as it is pressed; up and down buttons
-  for the order; why anything is hidden; test-mode warnings; a folded box for a link from another site.
-- **Share & poster** (`share`): QR + poster, app name and icon, then **Who's using it**, which sits
-  under the poster because it is the answer to "did the poster work?".
-- **Advanced** (`advanced`): Remote access once it is on, the Near me method for an older Display,
-  the month view's Maghrib marks, the test alert.
+- **Overview** (`/admin`): what still needs doing (Remote access until it is on, a timetable until one is
+  chosen, a timetable problem), then four figures that link to their pages.
+- **Prayer times** (`times`): the timetable picker.
+- **Announcements** (`notices`): the one-off announcement, and the **standing announcements** with their
+  next-send times.
+- **Appeals** (`appeals`): a switch per appeal, saved as it is pressed; up and down buttons for the
+  order; why anything is hidden; test-mode warnings; a folded box for a link from another site.
+- **Reminders** (`reminders`): how reminders are doing (count, test, privacy). On a phone the rail is a bar
+  along the bottom with no room for it, so it is in the top bar's `⋯` menu.
+- **Settings**, with a list of its own: **Contact details** (`contact`); **Share & poster** (`share`): QR and
+  poster, app name and icon, then **Who's using it**, the answer to "did the poster work?"; **Advanced**
+  (`advanced`): Remote access once it is on, the Near me method for an older Display, the month view's
+  Maghrib marks, the test alert.
 
-Every section stays mounted and the closed ones are `hidden`, so half-typed text survives a look at
-another. Cards, setting rows and switches come from `web/src/admin/Card.tsx`. The top bar has the
-app's name, the clock and the account menu (version, **What's new** from the changelog, **Source
-code** link).
+Every page stays mounted and the closed ones are `hidden`, so half-typed text survives a look at
+another; leaving the panel with something unsaved asks first (`unsaved.ts`). Cards, setting rows and
+switches come from `web/src/admin/Card.tsx`. The account menu has the version, **What's new** from the
+changelog and the **Source code** link.
 
 Wording throughout is for a masjid volunteer: plain, warm, non-technical; errors say what
 happened and what to do next; never a raw stack trace (log it; show a tidy message with an
@@ -791,6 +801,10 @@ musalli half; it refines this section rather than replacing it.
 - **Tokens via CSS variables**, copied verbatim from Display (`tokens.css`, `glass.css`) with
   no utility framework — Tailwind was removed in 0.3.0-dev.5 (§14). Dark default; light and
   follow-system first-class; never hardcode hex in components. No component library.
+- **The admin panel has its own stylesheet, `web/src/admin/admin.css`,** with OpenMasjidOS's console
+  tokens and the Inter font. It loads with the admin page only, and every rule sits under `.console` so
+  none can reach a musalli's screen; `shell.test.ts` holds that and the contrast of every accent.
+  Admin styling goes there, never in `app.css`, `tokens.css` or `glass.css`.
 - **Inherit the live appearance via the Fabric** (§6.2) so the app tracks the dashboard's
   theme/wallpaper/accent; standalone falls back to its own setting.
 - The musalli page is the identity of this app: calm, generous type, `font-variant-numeric:
@@ -874,7 +888,7 @@ musalli half; it refines this section rather than replacing it.
 - **`server/`** — Node 22 + Fastify 5, better-sqlite3, zod, `web-push`, a real IANA-tz date
   library for §7/§9. No WebSockets (nothing here needs a live channel; the countdown is
   client-side).
-- **`web/`** — React 18 + Vite + TS, Display's tokens, lucide-react, `qrcode.react`. No
+- **`web/`** — React 18 + Vite + TS, Display's tokens, lucide-react, `qrcode.react`, and Inter for the admin panel only. No
   animation library: motion is CSS (§12). **No CSS framework either**, since 0.3.0-dev.5: Tailwind
   was configured as additive utilities with preflight off, and an audit found the app used exactly
   **one** of them (`.sr-only`, now a rule in `app.css`) while its content scanner emitted two dozen

@@ -2019,3 +2019,20 @@ contract and the rules are in CLAUDE.md §8; these are the reasons that are not 
   so turning it on again publishes nothing by itself.
 - **Only the choice is stored.** After a restart with OpenMasjidOS down, those details are missing
   until it answers. That is the price of never copying platform data to the volume.
+
+## The admin panel took OpenMasjidOS's console layout (after 0.3.1-dev.12)
+
+The rules are in CLAUDE.md §6.2, §11 and §12. The reasons that are not obvious from them:
+
+- **The musalli's app is the same bytes.** The admin styles are imported by `admin/entry.ts`, which only
+  the lazy admin import reaches, so they are a separate file. Its page does not even download it.
+- **The stylesheet is not removed on the way out.** Pressing Back from `/admin` to the prayer times keeps
+  it loaded, which is why every rule is scoped to `.console` and not left bare.
+- **A failed app list is `apps: null`, not an error.** The bar is decoration for this app: with no list
+  it shows our own tab and everything else works.
+- **A stopped app's tab still goes to `/open/<id>`.** OpenMasjidOS has a page that explains it, which is
+  better than a tab that does nothing.
+- **Contact details moved into Settings; the old link still works.** `movedTo` replaces the address, so
+  Back does not bounce through it. OpenMasjidOS in the wild keeps sending the old one.
+- **Links in the same tab made leaving easy,** so unsaved contact details or a half-written announcement
+  now ask first. Moving between our own pages never asks, because nothing is lost.

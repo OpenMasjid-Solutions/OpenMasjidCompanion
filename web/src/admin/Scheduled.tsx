@@ -25,6 +25,7 @@ import { CalendarClock, Check, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { api } from '../api';
 import { Note } from '../ui';
 import { Card, Toggle } from './Card';
+import { useUnsaved } from './unsaved';
 import { describeNext, describeSchedule, prettyTime, weekdayNames, type Repeat } from './scheduleText';
 
 interface Schedule {
@@ -64,7 +65,8 @@ function todayIn(timeZone: string): string {
   }
 }
 
-export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Element {
+/** `watch` changes when what this card is missing may have arrived, and it asks again. */
+export function Scheduled({ watch, onChanged }: { watch: string; onChanged?: () => void }): JSX.Element {
   const [data, setData] = useState<Listing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,19 +74,19 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
   const load = useCallback(async () => {
     const r = await api.get<Listing>('/api/admin/announcements');
     if (r.ok) setData(r.data);
-    else setError(r.error);
+    setError(r.ok ? '' : r.error);
   }, []);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, watch]);
 
   const act = async (path: string, body: unknown) => {
     setBusy(true);
     setError('');
     const r = await api.post(path, body);
-    if (!r.ok) setError(r.error);
     await load();
+    if (!r.ok) setError(r.error);
     onChanged?.();
     setBusy(false);
   };
@@ -102,7 +104,7 @@ export function Scheduled({ onChanged }: { onChanged?: () => void }): JSX.Elemen
         </p>
       ) : !data.timezone ? (
         <Note tone="warn">
-          Choose a prayer timetable first, under Prayer times &amp; masjid. That tells the app your masjid&rsquo;s time
+          Choose a prayer timetable first, under Prayer times. That tells the app your masjid&rsquo;s time
           zone.
         </Note>
       ) : (
@@ -179,6 +181,7 @@ function NewSchedule({ data, onAdded }: { data: Listing; onAdded: () => Promise<
 
   const body = text.replace(/\s+/g, ' ').trim();
   const over = body.length > data.maxChars;
+  useUnsaved(body.length > 0);
   // The two shapes that could never fire are refused here as well as on the server, so the
   // reader is told which box is empty rather than being handed a generic failure.
   const complete = repeat !== 'weekly' || days.length > 0;

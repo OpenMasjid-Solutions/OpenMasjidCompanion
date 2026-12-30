@@ -437,9 +437,10 @@ function Row({ c, chosen = false, here, children }: { c: AdminCampaign; chosen?:
           </div>
         )}
         {c.url && (
-          <a className="appeal-row__url" href={c.url} target="_blank" rel="noopener noreferrer">
+          // Our own Donations opens in this tab like every OpenMasjid app. A pasted link is somebody else's site.
+          <a className="appeal-row__url" href={c.url} {...(c.id ? { target: '_top' } : { target: '_blank', rel: 'noopener noreferrer' })}>
             {c.url}
-            <ExternalLink size={12} aria-hidden="true" />
+            {!c.id && <ExternalLink size={12} aria-hidden="true" />}
           </a>
         )}
 

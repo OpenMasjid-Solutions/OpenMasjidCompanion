@@ -15,9 +15,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useDialog } from '../dialog';
-import { Github, LayoutDashboard, LogOut, Sparkles, UserRound, X } from 'lucide-react';
+import { Github, LayoutDashboard, LogOut, Moon, Palette, Sparkles, Sun, UserRound, X } from 'lucide-react';
 import { api } from '../api';
+import { prefsStore, usePrefs } from '../prefs';
+import { Menu } from './Menu';
 import { useOsUrl } from './osLink';
+import { anyUnsaved } from './unsaved';
 
 const REPO = 'https://github.com/OpenMasjid-Solutions/OpenMasjidCompanion';
 
@@ -135,65 +138,56 @@ function WhatsNew({ onClose }: { onClose: () => void }): JSX.Element {
 }
 
 export function AccountMenu({ username, version, onSignedOut }: { username?: string; version: string; onSignedOut: () => void }): JSX.Element {
-  const [open, setOpen] = useState(false);
   const [whatsNew, setWhatsNew] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
   const dashboard = useOsUrl('/');
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    document.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  const appearance = useOsUrl('/settings/appearance');
+  // Read from the page, where "Follow system" has already been settled.
+  usePrefs();
+  const dark = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') !== 'light';
 
   const signOut = async () => {
+    if (anyUnsaved() && !window.confirm('You have changes that aren’t saved. Sign out and lose them?')) return;
     await api.post('/api/logout');
-    setOpen(false);
     onSignedOut();
   };
 
   return (
-    <div className="menu-wrap" ref={wrap}>
-      {/* A button that shows some links, not an ARIA menu: that role promises arrow keys. */}
-      <button ref={button} className="profile-btn" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label="Account">
-        <UserRound size={19} aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="glass-raised menu">
-          <div className="menu-head">
-            <div className="menu-name">{username || 'Signed in'}</div>
-            <div className="menu-sub tnum">Version {version}</div>
-          </div>
-          {dashboard && (
-            <a className="menu-item" href={dashboard}>
-              <LayoutDashboard size={16} aria-hidden="true" /> OpenMasjidOS dashboard
+    <>
+      <Menu label="Account" icon={<UserRound size={16} strokeWidth={1.5} aria-hidden="true" />}>
+        {(close) => (
+          <>
+            <div className="menu-head">
+              <div className="menu-name">{username || 'Signed in'}</div>
+            </div>
+            {dashboard ? (
+              <>
+                <a className="menu-item" href={dashboard} target="_top">
+                  <LayoutDashboard size={16} aria-hidden="true" /> OpenMasjidOS dashboard
+                </a>
+                {/* The look is the dashboard's, so that is where it is changed. */}
+                <a className="menu-item" href={appearance} target="_top">
+                  <Palette size={16} aria-hidden="true" /> Appearance
+                </a>
+              </>
+            ) : (
+              <button className="menu-item" onClick={() => prefsStore.patch({ theme: dark ? 'light' : 'dark' })}>
+                {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />} {dark ? 'Light mode' : 'Dark mode'}
+              </button>
+            )}
+            <button className="menu-item" onClick={() => { close(); setWhatsNew(true); }}>
+              <Sparkles size={16} aria-hidden="true" /> What&rsquo;s new
+            </button>
+            <a className="menu-item" href={REPO} target="_blank" rel="noopener noreferrer">
+              <Github size={16} aria-hidden="true" /> Source code
             </a>
-          )}
-          <button className="menu-item" onClick={() => { setOpen(false); setWhatsNew(true); }}>
-            <Sparkles size={16} aria-hidden="true" /> What&rsquo;s new
-          </button>
-          <a className="menu-item" href={REPO} target="_blank" rel="noopener noreferrer">
-            <Github size={16} aria-hidden="true" /> Source code
-          </a>
-          <button className="menu-item menu-item--danger" onClick={signOut}>
-            <LogOut size={16} aria-hidden="true" /> Sign out
-          </button>
-        </div>
-      )}
+            <button className="menu-item" onClick={() => { close(); void signOut(); }}>
+              <LogOut size={16} aria-hidden="true" /> Sign out
+            </button>
+            <div className="menu-foot tnum">Version {version}</div>
+          </>
+        )}
+      </Menu>
       {whatsNew && <WhatsNew onClose={() => setWhatsNew(false)} />}
-    </div>
+    </>
   );
 }

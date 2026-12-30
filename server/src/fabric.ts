@@ -27,6 +27,7 @@
  * explaining why. `docs/RESTORE_SSO_FIX.md` in the sibling repos is the write-up.
  */
 import { BlockList, isIP } from 'node:net';
+import { z } from 'zod';
 import { readBody, readJson } from './body';
 import { config, ssoConfigured } from './config';
 import { normBasePath } from './basePath';
@@ -395,6 +396,40 @@ export async function fetchMasjidProfile(): Promise<MasjidProfile | null> {
     return { name: typeof j.name === 'string' ? j.name.trim().slice(0, 200) : '', contact: j };
   } catch (err) {
     log.debug(`masjid profile lookup failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  }
+}
+
+/** One app in the dashboard's top bar. The id becomes part of a link and the name is drawn, so both
+ *  are checked. */
+const ShellSchema = z.object({
+  v: z.literal(1),
+  masjidName: z.string().transform((s) => s.trim().slice(0, 200)),
+  apps: z
+    .array(z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/i), name: z.string().transform((s) => s.trim().slice(0, 60)), running: z.boolean() }))
+    .transform((a) => a.slice(0, 50)),
+});
+/** What the admin panel's top bar shows of OpenMasjidOS. Its time zone is left behind on purpose:
+ *  Display is the only source for that. */
+export type OsShell = Omit<z.infer<typeof ShellSchema>, 'v'>;
+
+/** The dashboard's app list, or null when there is no answer: an older OpenMasjidOS (404), or one
+ *  that is down. Kept in memory by the caller and never written to the volume. */
+export async function fetchShell(): Promise<OsShell | null> {
+  if (!ssoConfigured()) return null;
+  warnIfCleartextSecret();
+  try {
+    const signal = AbortSignal.timeout(4000);
+    const res = await fetch(`${config.omosBaseUrl}/api/fabric/shell`, {
+      headers: { 'x-openmasjid-app-secret': config.omosAppSecret },
+      signal,
+      redirect: 'error',
+    });
+    if (!res.ok) return null;
+    const parsed = ShellSchema.safeParse(await readJson(res, JSON_MAX_BYTES, signal));
+    return parsed.success ? { masjidName: parsed.data.masjidName, apps: parsed.data.apps } : null;
+  } catch (err) {
+    log.debug(`app list lookup failed: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }

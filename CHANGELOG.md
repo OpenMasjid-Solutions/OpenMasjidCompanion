@@ -90,6 +90,14 @@ only what a masjid would actually notice. A released section is never rewritten.
 - **Reminders get a second try** when a phone's push service has a bad moment, tapping one opens this
   app and not another OpenMasjid app, and a phone that cannot check its reminder settings says so
   instead of showing them as off.
+- **The admin panel has OpenMasjidOS's new layout.** A bar along the top goes straight to your dashboard
+  and your other OpenMasjid apps, in the same tab, and icons down the side (along the bottom on a phone)
+  open each page. A new *Overview* shows what still needs doing and how many phones have signed up. The
+  app tabs need the OpenMasjidOS update that adds them.
+- **Contact details, the poster and Advanced are now under *Settings*,** and *Reminders* has a page of its
+  own. Everything you could do before is still there, and old links still work.
+- **The panel asks before you leave** with contact details or an announcement you have not saved or sent.
+  The app on people's phones looks and works exactly as before.
 - The admin panel says when the app has no room for more phones to sign up, and gives clearer advice
   when it cannot read from Display or an appeal link is cut short.
 

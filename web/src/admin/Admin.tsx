@@ -9,15 +9,13 @@
  * — and the admin panel is used by one person, at a desk, a handful of times. Letting the panel
  * into the first load would make every musalli pay for it.
  *
- * OpenMasjidOS's own settings layout: a list of sections beside the cards of the one that is open.
- * The first holds what a volunteer sets up on day one, and what is rarely touched is under Advanced.
+ * OpenMasjidOS's own console layout (Shell.tsx): its top bar, a rail of pages, and Settings with a
+ * list of its own. What is rarely touched is under Settings, Advanced.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bell, CalendarClock, Gift, QrCode, SlidersHorizontal } from 'lucide-react';
 import { api } from '../api';
-import { stripBase, withBase } from '../base';
+import { stripBase } from '../base';
 import { navigate } from '../App';
-import { BrandMark } from '../ui';
 import type { AppInfo } from '../api';
 import { useSession } from './session';
 import { Auth } from './Auth';
@@ -27,7 +25,9 @@ import { MonthMarks, TimetablePicker, type TimetableStatus } from './Timetable';
 import { Appearance, type PwaStatus } from './Appearance';
 import { Poster, Share } from './Share';
 import { Appeals } from './Appeals';
-import { Notifications } from './Notifications';
+import { Announcements, Reminders, usePush } from './Notifications';
+import { Overview } from './Overview';
+import { MorePages, PageLink, Rail, SECTIONS, SettingsNav, Shell, TopBar, inSettings, movedTo, sectionOf, useShellInfo, type SectionId } from './Shell';
 import { Insights } from './Insights';
 import { ContactForm } from './ContactForm';
 import { CalcForm } from './CalcForm';
@@ -39,19 +39,6 @@ interface AdminStatus {
   timetable: TimetableStatus;
   pwa: PwaStatus;
 }
-
-/** The sections, in the order they are listed. The id is the end of the address: `/admin/share`. */
-const SECTIONS = [
-  { id: 'times', label: 'Prayer times & masjid', Icon: CalendarClock },
-  { id: 'notices', label: 'Announcements & reminders', Icon: Bell },
-  { id: 'appeals', label: 'Donation appeals', Icon: Gift },
-  { id: 'share', label: 'Share & poster', Icon: QrCode },
-  { id: 'advanced', label: 'Advanced', Icon: SlidersHorizontal },
-] as const;
-export type SectionId = (typeof SECTIONS)[number]['id'];
-
-/** Plain `/admin`, and anything we don't know, is the first section. */
-export const sectionOf = (path: string): SectionId => SECTIONS.find((s) => path === `/admin/${s.id}`)?.id ?? 'times';
 
 export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   const { state, error, expired, reload } = useSession();
@@ -79,6 +66,13 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
     window.addEventListener('popstate', on);
     return () => window.removeEventListener('popstate', on);
   }, []);
+  // After the listener above, which hears it.
+  useEffect(() => {
+    const to = movedTo(subRoute, location.search);
+    if (to) navigate(to, true);
+  }, [subRoute]);
+
+  const shellInfo = useShellInfo(signedIn);
 
   // ── The state of everything this app depends on ────────────────────────────
   const [status, setStatus] = useState<AdminStatus | null>(null);
@@ -93,7 +87,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   }, [signedIn, loadStatus]);
 
   /**
-   * A timetable problem is put right in Display, in another tab, and the server would only notice
+   * A timetable problem is put right in Display, often in another tab, and the server would only notice
    * at its next poll, up to fifteen minutes later. So while this page is saying something is wrong
    * it keeps asking: at once, on the way back to this tab, and every half minute.
    */
@@ -118,59 +112,74 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   // someone who is already signed in is worse than a moment of nothing.
   if (!state && !error) {
     return (
-      <main className="centre-wrap">
-        <span className="spinner" />
-      </main>
+      <Shell>
+        <main className="centre-wrap">
+          <span className="spinner" />
+        </main>
+      </Shell>
     );
   }
 
   if (error && !state) {
     return (
-      <main className="centre-wrap">
-        <section className="glass centre-card">
-          <h1 className="centre-title">Can&rsquo;t reach this app</h1>
-          <p className="centre-lead">{error}</p>
-          <button className="btn btn--primary" onClick={refresh} disabled={reloading}>
-            {reloading ? <span className="spinner" /> : 'Try again'}
-          </button>
-        </section>
-      </main>
+      <Shell>
+        <main className="centre-wrap">
+          <section className="glass centre-card">
+            <h1 className="centre-title">Can&rsquo;t reach this app</h1>
+            <p className="centre-lead">{error}</p>
+            <button className="btn btn--primary" onClick={refresh} disabled={reloading}>
+              {reloading ? <span className="spinner" /> : 'Try again'}
+            </button>
+          </section>
+        </main>
+      </Shell>
     );
   }
 
   if (state && state.kind !== 'in') {
     return (
       <DashboardAddress.Provider value={state.session.sso.dashboard}>
-        <Topbar />
-        <Auth state={state} onSignedIn={refresh} />
+        <Shell bar={<TopBar />}>
+          <Auth state={state} onSignedIn={refresh} />
+        </Shell>
       </DashboardAddress.Provider>
     );
   }
 
   const session = state!.session;
   const remote = status?.remote;
+  const section = sectionOf(subRoute);
 
   // A sub-route rather than a card: the poster is laid out for a sheet of A4 and the print
   // stylesheet hides everything else on the page. Kept under /admin so it stays behind the
   // login — the public URL is not a secret, but the panel is not a place to wander into.
   if (subRoute === '/admin/poster') {
     return (
-      <Poster
-        publicUrl={remote?.publicUrl ?? ''}
-        masjidName={status?.timetable.masjidName ?? ''}
-        appName={status?.pwa.effectiveName ?? ''}
-        onBack={() => navigate('/admin/share')}
-      />
+      <div className="console console--poster">
+        <Poster
+          publicUrl={remote?.publicUrl ?? ''}
+          masjidName={status?.timetable.masjidName ?? ''}
+          appName={status?.pwa.effectiveName ?? ''}
+          onBack={() => navigate('/admin/share')}
+        />
+      </div>
     );
   }
 
   return (
     <DashboardAddress.Provider value={session.sso.dashboard}>
-      {expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
-      <Topbar>
-        <AccountMenu username={session.username} version={version} onSignedOut={refresh} />
-      </Topbar>
-      <Panel section={sectionOf(subRoute)} status={status} statusError={statusError} loadStatus={loadStatus} />
+      <Shell
+        bar={
+          <TopBar info={shellInfo}>
+            <MorePages section={section} />
+            <AccountMenu username={session.username} version={version} onSignedOut={refresh} />
+          </TopBar>
+        }
+        rail={<Rail section={section} />}
+        notice={expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
+      >
+        <Panel section={section} status={status} statusError={statusError} loadStatus={loadStatus} />
+      </Shell>
     </DashboardAddress.Provider>
   );
 }
@@ -216,17 +225,25 @@ export function Panel({
       : status.timetable.problem
         ? 'Your prayer timetable needs attention.'
         : 'Everything is set up. Changes show the next time someone opens the app.';
+  const overview = section === 'overview';
+
+  // Each page starts at its top. Before anything a link asked to be shown, which waits for its data.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [section]);
 
   return (
-    <main className="admin">
-      <div className="page-head">
-        <h1 className="page-title">{needed ? 'Set up your app' : 'Your masjid’s app'}</h1>
-        <p className="page-sub">{sub}</p>
-      </div>
-
-      <div className="settings-layout">
-        <Nav section={section} />
-        <div className="settings-pane">
+    <main className="c-main" id="c-main" tabIndex={-1}>
+      <div className="c-page">
+        {inSettings(section) && <SettingsNav section={section} />}
+        <div className="c-page__body" ref={body}>
+          <div className="page-head">
+            <h1 className="page-title">
+              {!overview ? SECTIONS.find((s) => s.id === section)?.label : needed ? 'Set up your app' : 'Your masjid’s app'}
+            </h1>
+            {overview && <p className="page-sub">{sub}</p>}
+          </div>
           {status ? (
             <Sections section={section} status={status} loadStatus={loadStatus} />
           ) : statusError ? (
@@ -240,55 +257,47 @@ export function Panel({
   );
 }
 
-function Nav({ section }: { section: SectionId }): JSX.Element {
-  const active = useRef<HTMLAnchorElement>(null);
-  // On a phone the list is a strip that scrolls sideways, and the open section may be off the end.
-  useEffect(() => {
-    // Braces matter: newer browsers return a promise here, and React would call it as a cleanup.
-    active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [section]);
-  return (
-    <nav className="settings-nav" aria-label="Settings sections">
-      {SECTIONS.map(({ id, label, Icon }) => (
-        <a
-          key={id}
-          ref={id === section ? active : undefined}
-          href={withBase(`/admin/${id}`)}
-          className={id === section ? 'settings-nav__item is-active' : 'settings-nav__item'}
-          aria-current={id === section ? 'page' : undefined}
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey) return; // a new tab or window, as asked
-            e.preventDefault();
-            navigate(`/admin/${id}`);
-            window.scrollTo(0, 0);
-          }}
-        >
-          <Icon size={16} aria-hidden="true" />
-          {label}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 /** Every section, with only the open one showing: a half-typed announcement has to survive a look
  *  at another section, so the rest are hidden rather than taken away. */
 function Sections({ section, status, loadStatus }: { section: SectionId; status: AdminStatus; loadStatus: () => Promise<void> }): JSX.Element {
   const { remote, timetable, pwa } = status;
   const remoteCard = <RemoteAccess status={remote} onChanged={loadStatus} />;
+  /** What the reminder and announcement cards may be waiting for. */
+  const watch = `${timetable.id} ${remote.enabled}`;
+  const push = usePush(watch);
   const panes: Record<SectionId, ReactNode> = {
-    times: (
-      <>
-        {/* The first step until it is done, because nothing else works without it. Then it is
-            rarely needed again, and moves to Advanced. */}
-        {!remote.enabled && remoteCard}
-        {/* Without OpenMasjidOS there is no Display to read from; the card above says so. */}
-        {remote.configured && <TimetablePicker status={timetable} onChanged={loadStatus} />}
-        <ContactForm />
-      </>
+    overview: (
+      <Overview
+        open={section === 'overview'}
+        timetable={timetable}
+        push={push}
+        setup={
+          <>
+            {/* The first step until it is done, because nothing else works without it. Then it is
+                rarely needed again, and moves to Advanced. */}
+            {!remote.enabled && remoteCard}
+            {remote.configured && !timetable.id && !timetable.problem && (
+              <Card
+                title="Choose your prayer timetable"
+                badge={<span className="badge badge--warn">Needed</span>}
+                sub="The app has no prayer times to show until you do."
+              >
+                <div className="card-actions">
+                  <PageLink to="times" className="btn">
+                    Open prayer times
+                  </PageLink>
+                </div>
+              </Card>
+            )}
+          </>
+        }
+      />
     ),
-    // Keyed, because both cards say what is missing and must ask again once it is there.
-    notices: <Notifications key={`${timetable.id} ${remote.enabled}`} />,
+    // Without OpenMasjidOS there is no Display to read from, and that card says so.
+    times: remote.configured ? <TimetablePicker status={timetable} onChanged={loadStatus} /> : remoteCard,
+    notices: <Announcements push={push} watch={watch} />,
+    reminders: <Reminders push={push} />,
+    contact: <ContactForm />,
     appeals: <Appeals onChanged={loadStatus} />,
     share: (
       <>
@@ -322,37 +331,6 @@ function Sections({ section, status, loadStatus }: { section: SectionId; status:
         </div>
       ))}
     </>
-  );
-}
-
-export function Topbar({ children }: { children?: ReactNode }): JSX.Element {
-  return (
-    <header className="topbar">
-      <a className="brand" href={withBase('/')}>
-        <BrandMark />
-        <b>OpenMasjid Companion</b>
-      </a>
-      <span className="spacer" />
-      <Clock />
-      {children}
-    </header>
-  );
-}
-
-/** The time and date, as on every OpenMasjid settings page. */
-function Clock(): JSX.Element {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return (
-    <div className="topclock tnum">
-      <span className="topclock-time">{now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
-      <span className="topclock-date">
-        {now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-      </span>
-    </div>
   );
 }
 

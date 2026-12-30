@@ -3,7 +3,6 @@
 
 /** The way back to OpenMasjidOS: its dashboard, and the pages of it that our own hints name. */
 import { createContext, useContext, type ReactNode } from 'react';
-import { ExternalLink } from 'lucide-react';
 import { DISPLAY, DONATIONS } from './jump';
 
 /** What the server said (`sso.dashboard`): '/' through the tunnel, an address on the masjid's
@@ -33,16 +32,14 @@ export function osAddress(dashboard: string, path: string, hostname: string): st
 
 export const useOsUrl = (path: string): string => osAddress(useContext(DashboardAddress), path, window.location.hostname);
 
-/** Words that open a page of OpenMasjidOS, in a new tab so nothing typed here is lost. Plain words
- *  when there is nowhere to go. */
+/** Words that open a page of OpenMasjidOS, in this same tab like every link between OpenMasjid apps
+ *  (`_top`, because OpenMasjidOS may show us in a frame). Plain words when there is nowhere to go. */
 export function OsLink({ to, children }: { to: string; children: ReactNode }): JSX.Element {
   const href = useOsUrl(to);
   if (!href) return <b>{children}</b>;
   return (
-    <a className="text-link" href={href} target="_blank" rel="noopener">
+    <a className="text-link" href={href} target="_top">
       {children}
-      <ExternalLink size={12} aria-hidden="true" />
-      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }

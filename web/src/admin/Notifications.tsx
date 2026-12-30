@@ -20,6 +20,7 @@ import { Note } from '../ui';
 import { formatStamp } from '../dates';
 import { Card } from './Card';
 import { Scheduled } from './Scheduled';
+import { useUnsaved } from './unsaved';
 
 export interface PushStatus {
   subscribers: number;
@@ -47,21 +48,51 @@ interface AnnounceResult {
 
 const WHEN = (at: number) => formatStamp(at);
 
-export function Notifications(): JSX.Element {
-  const [status, setStatus] = useState<PushStatus | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [busy, setBusy] = useState('');
-  const [result, setResult] = useState('');
+/** How reminders are doing, asked for once and shared by the pages that show it. */
+export interface Push {
+  status: PushStatus | null;
+  error: string;
+  load: () => Promise<void>;
+}
 
+/** `watch` changes when what the pages say is missing may have arrived, and it asks again. */
+export function usePush(watch: string): Push {
+  const [status, setStatus] = useState<PushStatus | null>(null);
+  const [error, setError] = useState('');
   const load = useCallback(async () => {
     const r = await api.get<PushStatus>('/api/admin/push');
     if (r.ok) setStatus(r.data);
-    setLoadError(r.ok ? '' : r.error);
+    setError(r.ok ? '' : r.error);
   }, []);
-
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, watch]);
+  return { status, error, load };
+}
+
+export function Announcements({ push, watch }: { push: Push; watch: string }): JSX.Element {
+  return (
+    <>
+      {push.status ? (
+        <Announce status={push.status} onSent={push.load} />
+      ) : (
+        push.error && (
+          <Card title="Send an announcement">
+            <p className="form-error">{push.error}</p>
+          </Card>
+        )
+      )}
+      {/* After the one-off, because that is the order somebody discovers them in: they come
+          here to send a notice now, and find they could have set it to send itself. */}
+      <Scheduled watch={watch} onChanged={() => void push.load()} />
+    </>
+  );
+}
+
+export function Reminders({ push }: { push: Push }): JSX.Element {
+  const { status, error: loadError, load } = push;
+  const [busy, setBusy] = useState('');
+  const [result, setResult] = useState('');
 
   /**
    * Send a test to THIS device.
@@ -109,75 +140,68 @@ export function Notifications(): JSX.Element {
     paused === 'stale'
       ? 'Reminders are paused because the prayer times are more than two days old. They start again once the times update.'
       : paused === 'no-timetable'
-        ? 'There are no prayer times yet. Choose a timetable under Prayer times & masjid.'
+        ? 'There are no prayer times yet. Choose a timetable under Prayer times.'
         : '';
 
   return (
-    <>
-      {status && <Announce status={status} onSent={load} />}
-      {/* After the one-off, because that is the order somebody discovers them in: they come
-          here to send a notice now, and find they could have set it to send itself. */}
-      <Scheduled onChanged={load} />
-
-      <Card
-        title="Prayer reminders"
-        badge={status && (trouble ? <span className="badge badge--warn">Paused</span> : <span className="badge badge--ok">On</span>)}
-        sub="People turn these on themselves, under Settings in the app, and choose which prayers."
-      >
-        {!status ? (
-          loadError ? (
-            <p className="form-error">{loadError}</p>
-          ) : (
-            <p className="card-body">
-              <span className="spinner" />
-            </p>
-          )
+    <Card
+      title="Prayer reminders"
+      badge={status && (trouble ? <span className="badge badge--warn">Paused</span> : <span className="badge badge--ok">On</span>)}
+      sub="People turn these on themselves, under Settings in the app, and choose which prayers."
+    >
+      {!status ? (
+        loadError ? (
+          <p className="form-error">{loadError}</p>
         ) : (
-          <>
-            <div className="stat">
-              <div className="stat__n tnum">{status.subscribers}</div>
-              <div className="stat__label">{status.subscribers === 1 ? 'phone signed up' : 'phones signed up'}</div>
-            </div>
+          <p className="card-body">
+            <span className="spinner" />
+          </p>
+        )
+      ) : (
+        <>
+          <div className="stat">
+            <div className="stat__n tnum">{status.subscribers}</div>
+            <div className="stat__label">{status.subscribers === 1 ? 'phone signed up' : 'phones signed up'}</div>
+          </div>
 
-            {trouble && <Note tone="warn">{trouble}</Note>}
-            {status.full && (
-              <Note tone="warn">
-                This app has reached the most phones it can hold, so new ones can&rsquo;t sign up for reminders.
-              </Note>
-            )}
-            {!status.enabled && (
-              <Note tone="warn">
-                Remote access is off, so nobody can sign up yet. Turn it on under Prayer times &amp; masjid.
-              </Note>
-            )}
-
-            {/* Stated rather than merely true. A masjid should know what this app does NOT
-                hold about their congregation, and reading it here is how they find out. */}
-            <Note>
-              <b>Private by design:</b> no name, phone number or address is stored. Only the phone&rsquo;s anonymous
-              notification address and the reminders it chose.
+          {trouble && <Note tone="warn">{trouble}</Note>}
+          {status.full && (
+            <Note tone="warn">
+              This app has reached the most phones it can hold, so new ones can&rsquo;t sign up for reminders.
             </Note>
+          )}
+          {!status.enabled && (
+            <Note tone="warn">
+              Remote access is off, so nobody can sign up yet. Turn it on from the Overview page.
+            </Note>
+          )}
 
-            <p className="hint">
-              Last checked {WHEN(status.lastRunAt)}. Last reminder sent {WHEN(status.lastSentAt)}.
-            </p>
-          </>
-        )}
+          {/* Stated rather than merely true. A masjid should know what this app does NOT
+              hold about their congregation, and reading it here is how they find out. */}
+          <Note>
+            <b>Private by design:</b> no name, phone number or address is stored. Only the phone&rsquo;s anonymous
+            notification address and the reminders it chose.
+          </Note>
 
-        {result && <p className="card-body">{result}</p>}
+          <p className="hint">
+            Last checked {WHEN(status.lastRunAt)}. Last reminder sent {WHEN(status.lastSentAt)}.
+          </p>
+        </>
+      )}
 
-        <div className="card-actions">
-          <button className="btn" onClick={() => void test()} disabled={!!busy}>
-            {busy === 'test' ? <span className="spinner" /> : <Send size={15} aria-hidden="true" />}
-            Send a test to this device
-          </button>
-          <button className="btn" onClick={() => void refresh()} disabled={!!busy}>
-            {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
-            Check again
-          </button>
-        </div>
-      </Card>
-    </>
+      {result && <p className="card-body">{result}</p>}
+
+      <div className="card-actions">
+        <button className="btn" onClick={() => void test()} disabled={!!busy}>
+          {busy === 'test' ? <span className="spinner" /> : <Send size={15} aria-hidden="true" />}
+          Send a test to this device
+        </button>
+        <button className="btn" onClick={() => void refresh()} disabled={!!busy}>
+          {busy === 'refresh' ? <span className="spinner" /> : <RefreshCw size={15} aria-hidden="true" />}
+          Check again
+        </button>
+      </div>
+    </Card>
   );
 }
 
@@ -201,6 +225,7 @@ function Announce({ status, onSent }: { status: PushStatus; onSent: () => Promis
   const body = text.replace(/\s+/g, ' ').trim();
   const over = body.length > status.maxChars;
   const ready = body.length > 0 && !over;
+  useUnsaved(body.length > 0);
 
   const send = async () => {
     setSending(true);
