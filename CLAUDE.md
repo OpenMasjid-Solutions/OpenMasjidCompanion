@@ -526,9 +526,12 @@ first render, and **all three must hold**: we are in a frame, `#omos=` says `emb
 changes. Framed means: no top bar of ours, always an admin page whatever address was asked for (never the
 musalli's app), no service worker, and no appearance or app-list polling. `web/src/admin/frame.ts` is the
 whole conversation (`ns: 'omos-embed', v: 1`): we send `ready`, `route`, `open-os`, `search` and
-`unsaved`; we obey `navigate` and `appearance`, from that window and that origin only, and never post to
+`unsaved`; we obey `navigate`, `appearance` and `visibility`, from that window and that origin only, and never post to
 `'*'`. A link to OpenMasjidOS or another app is always `open-os`, never followed in the frame, and nothing
-copied, printed or opened in a new tab may carry the frame's own port. The message format is OpenMasjidOS's:
+copied, printed or opened in a new tab may carry the frame's own port. **The dashboard keeps us loaded behind
+other apps, so nothing may run while hidden:** any timer or poll that can run framed lists `useShown()`
+(`embed.ts`) in its effect and stops at 0. What a page loads once lists `Returned` (`frame.ts`), or it would
+show old data after a change made in another app; a refresh must never touch what is half-typed. The message format is OpenMasjidOS's:
 change it there first.
 
 ### 6.2a The masjid's profile

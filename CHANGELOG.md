@@ -115,6 +115,9 @@ only what a masjid would actually notice. A released section is never rewritten.
   masjid's network. Only the test reminder still needs your app's public address. Opened any other way, the
   panel looks as it always did.
   Needs the OpenMasjidOS update that adds it.
+- **Switching apps in the dashboard keeps your place.** Companion rests completely while another app is
+  showing, then comes back to the same page with what you were typing, and with anything new from Display
+  or Donations.
 - **You are asked before losing an unsaved App name or appeal link,** as you already were for contact
   details and announcements.
 

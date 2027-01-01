@@ -20,7 +20,7 @@ const parent = { postMessage: (m: { ns: string; v: number }, to: string) => {
 } };
 const win = Object.assign(new EventTarget(), { __OMOS_BASE__: '/companion', __OMOS_OS__: 'http://192.168.1.10', location: at, parent, top: parent, self: {}, matchMedia: () => ({ matches: false }) });
 const html = { dir: '', dataset: {}, style: { setProperty() {}, removeProperty() {} }, setAttribute() {}, removeAttribute() {} };
-const doc = Object.assign(new EventTarget(), { documentElement: html, activeElement: null as unknown, querySelector: (): unknown => null, getElementById: () => null, querySelectorAll: () => [] });
+const doc = Object.assign(new EventTarget(), { visibilityState: 'visible', documentElement: html, activeElement: null as unknown, querySelector: (): unknown => null, getElementById: () => null, querySelectorAll: () => [] });
 const store = new Map<string, string>();
 const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 let pushed = 0;
@@ -29,7 +29,7 @@ const history = { state: null, pushState: (_s: unknown, _t: string, url: string)
 class PopStateEvent extends Event {}
 for (const [name, value] of Object.entries({ window: win, document: doc, location: at, history, sessionStorage: storage, localStorage: storage, PopStateEvent })) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
 
-const { OS_ORIGIN, adminPath, claimIn, trustedParent } = await import('./embed');
+const { OS_ORIGIN, adminPath, claimIn, isShown, shownStore, trustedParent } = await import('./embed');
 const { connect, readMessage } = await import('./admin/frame');
 const { navigate } = await import('./App');
 const { prefsStore } = await import('./prefs');
@@ -72,6 +72,10 @@ test('a message counts only from that window and that origin, and cannot name an
   assert.deepEqual(read(move), { type: 'navigate', path: '/admin/share' });
   for (const from of [{ origin: 'https://evil.test' }, { origin: `${OS}:8451` }, { origin: 'null' }, { source: {} }]) assert.equal(read(move, from), null);
   assert.equal(readMessage({ origin: '', source: parent, data: move }, '', parent), null);
+  const seen = { ns: 'omos-embed', v: 1, type: 'visibility', visible: false };
+  assert.deepEqual(read(seen), { type: 'visibility', visible: false });
+  for (const from of [{ origin: 'https://evil.test' }, { origin: `${OS}:8451` }, { source: {} }]) assert.equal(read(seen, from), null);
+  for (const visible of [undefined, null, 0, 'false']) assert.equal(read({ ...seen, visible }), null, String(visible));
   for (const bad of [null, 'x', { ...move, ns: 'x' }, { ...move, v: 2 }, { ...move, type: 'open-os' }]) assert.equal(read(bad), null);
   for (const path of ['https://evil.test', '//evil.test', '/\\evil.test', '/\t/evil.test', 'javascript:alert(1)', '', 5, `/${'a'.repeat(3000)}`]) assert.equal(read({ ...move, path }), null, String(path));
   assert.deepEqual(read({ ns: 'omos-embed', v: 1, type: 'appearance', theme: 'neon', accent: '"><script>', style: {}, lang: 5 }), { type: 'appearance', theme: undefined, accent: undefined, style: undefined, rtl: null });
@@ -105,6 +109,24 @@ test('THE CONVERSATION: ready, moves, links, search, unsaved, and being told', a
   assert.deepEqual([prefsStore.get().theme, prefsStore.get().accent, styles, html.dir], ['light', 'gold', ['plain'], 'rtl']);
   hear({ type: 'appearance', theme: 'dark', lang: 'en' }, 'https://evil.test');
   assert.deepEqual([prefsStore.get().theme, html.dir], ['light', 'rtl']);
+
+  // Kept loaded behind another app. 0 is what stops every timer, and a new number is what starts them again.
+  let told = 0;
+  const off = shownStore.subscribe(() => told++);
+  const see = (visible: unknown, origin = OS) => (hear({ type: 'visibility', visible }, origin), [isShown(), shownStore.get(), told]);
+  assert.deepEqual(see(true), [true, 1, 0], 'said after every `ready`, and not a return');
+  assert.deepEqual(see(false, 'https://evil.test'), [true, 1, 0]);
+  assert.deepEqual(see('false'), [true, 1, 0]);
+  assert.deepEqual(see(false), [false, 0, 1]);
+  assert.deepEqual(see(true, 'https://evil.test'), [false, 0, 1]);
+  const tab = (state: string) => (Object.assign(doc, { visibilityState: state }), doc.dispatchEvent(new Event('visibilitychange')), [isShown(), shownStore.get(), told]);
+  tab('hidden');
+  assert.deepEqual(tab('visible'), [false, 0, 1], 'the browser tab is back, and we are still behind another app');
+  assert.deepEqual(see(true), [true, 2, 2]);
+  assert.deepEqual(tab('hidden'), [false, 0, 3]);
+  assert.deepEqual(tab('visible'), [true, 3, 4]);
+  off();
+  assert.deepEqual([at.pathname, said()], ['/companion/admin', []], 'still on the same page');
 
   const click = (a: object, more: object = {}) => {
     const e = Object.assign(new Event('click', { cancelable: true }), { button: 0, ...more });

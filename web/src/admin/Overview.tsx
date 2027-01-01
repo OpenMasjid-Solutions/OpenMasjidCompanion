@@ -3,7 +3,7 @@
 
 /** The first page: what still needs doing, then how the app is getting on. Every figure is one this app
  *  holds. Where there is none it says so, and never draws a stand-in. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { CalendarClock, ChartNoAxesColumn, HandCoins, Megaphone, QrCode, Smartphone, SquareArrowOutUpRight, type LucideIcon } from 'lucide-react';
 import { api } from '../api';
 import { withBase } from '../base';
@@ -14,6 +14,7 @@ import { useMinuteTick, type Timetable } from '../Today';
 import { Note } from '../ui';
 import { raisedText, type AppealsData } from './Appeals';
 import { Card } from './Card';
+import { Returned } from './frame';
 import type { Breakdown } from './Insights';
 import type { Push, PushStatus } from './Notifications';
 import { OsFix } from './osLink';
@@ -31,6 +32,7 @@ export function Overview({ open, timetable, push, publicUrl, setup }: { open: bo
   const [appeals, setAppeals] = useState<Asked<AppealsData>>(null);
   const [times, setTimes] = useState<Asked<Timetable>>(null);
   const loadPush = push.load;
+  const returned = useContext(Returned);
 
   // Each time the page is opened, because the other pages change these.
   useEffect(() => {
@@ -45,7 +47,7 @@ export function Overview({ open, timetable, push, publicUrl, setup }: { open: bo
       .then(() => api.get<Timetable>(TIMES))
       // A copy the service worker kept may be old, and nothing here may pass one off as today's.
       .then((r) => setTimes(r.ok ? { ...r.data, stale: r.data.stale || r.meta.fromCache } : 'failed'));
-  }, [open, loadPush, timetable.id, timetable.at]);
+  }, [open, loadPush, timetable.id, timetable.at, returned]);
 
   const known = <T,>(a: Asked<T>): T | null => (a === 'failed' ? null : a);
   const showing = known(appeals)?.items.filter((c) => c.canShow);

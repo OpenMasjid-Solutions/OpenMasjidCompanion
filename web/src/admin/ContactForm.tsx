@@ -17,11 +17,12 @@
  * phone number there was not asked whether everybody may see it. So there is a switch, off until
  * somebody turns it on, and then each detail is chosen.
  */
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { Card, SettingRow, Toggle } from './Card';
+import { Returned } from './frame';
 import { clearFocus, focusFor } from './jump';
 import { OsLink } from './osLink';
 import { SaveBar } from './SaveBar';
@@ -107,12 +108,13 @@ export function ContactForm(): JSX.Element {
   const [data, setData] = useState<ContactData | null>(null);
   const [error, setError] = useState('');
 
+  const returned = useContext(Returned);
   useEffect(() => {
     void api.get<ContactData>('/api/admin/contact').then((r) => {
       if (r.ok) setData(r.data);
       else setError(r.error);
     });
-  }, []);
+  }, [returned]);
 
   useEffect(() => {
     if (!data || focusFor('contact') !== 'contact') return;
@@ -139,6 +141,8 @@ export function ContactFields({ data }: { data: ContactData }): JSX.Element {
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState('');
   const [error, setError] = useState('');
+  // Asked again on the way back: only what OpenMasjidOS has may be new, and what is typed here stays.
+  useEffect(() => setSaved((s) => ({ ...s, os: { ...s.os, known: data.os.known, values: data.os.values } })), [data]);
   const { os } = saved;
   const offers = Object.values(os.values).some(Boolean);
 

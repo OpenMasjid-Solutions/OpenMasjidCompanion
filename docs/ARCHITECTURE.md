@@ -2072,3 +2072,7 @@ The rules are in CLAUDE.md §6.2. The reasons that are not obvious from them:
   server does not know its own direct port, so the button is not shown until the app is shared online.
 - **The test reminder explains itself.** It needs the service worker of the public address. In the frame it
   would have waited for ever.
+- **The dashboard has to say when we are hidden.** A frame behind another app is still "visible" to its
+  own `document`, so `isShown` needs both answers.
+- **Coming back asks for the session first.** Ours lasts an hour and nothing renews it while hidden. The
+  answer is not used, because a sign-in screen there would throw away what was typed.

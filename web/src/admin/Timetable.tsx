@@ -14,12 +14,13 @@
  * `name` is the admin's own private label for a timetable ("Women's section"). This is the ONE
  * screen it belongs on; it is never shown to a musalli.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { Check, Circle, CircleCheck, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
 import { Card, SettingRow, Toggle } from './Card';
+import { Returned } from './frame';
 import { DISPLAY } from './jump';
 import { OsFix, OsLink, useOsUrl } from './osLink';
 
@@ -59,10 +60,11 @@ export function TimetablePicker({ status, onChanged }: { status: TimetableStatus
     else setError(r.error);
   }, []);
 
+  const returned = useContext(Returned);
   // Asked again when a problem comes or goes: the list has usually changed with it.
   useEffect(() => {
     void loadList();
-  }, [loadList, status.problem?.code]);
+  }, [loadList, status.problem?.code, returned]);
 
   const choose = async (id: string) => {
     setBusy(id);

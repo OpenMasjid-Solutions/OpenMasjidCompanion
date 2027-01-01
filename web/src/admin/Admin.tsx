@@ -12,16 +12,16 @@
  * OpenMasjidOS's own console layout (Shell.tsx): its top bar, a rail of pages, and Settings with a
  * list of its own. What is rarely touched is under Settings, Advanced.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../api';
 import { stripBase } from '../base';
 import { navigate } from '../App';
-import { OS_ORIGIN } from '../embed';
+import { OS_ORIGIN, useShown } from '../embed';
 import type { AppInfo } from '../api';
 import { useSession } from './session';
 import { Auth } from './Auth';
 import { About, AccountMenu } from './AccountMenu';
-import { connect } from './frame';
+import { Returned, connect } from './frame';
 import type { Look } from './look';
 import { RemoteAccess, type RemoteStatus } from './RemoteAccess';
 import { MonthMarks, TimetablePicker, type TimetableStatus } from './Timetable';
@@ -108,12 +108,29 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
     if (signedIn) void loadStatus();
   }, [signedIn, loadStatus]);
 
+  // Back from behind another app. The session first, as ours may have run out meanwhile and asking is what
+  // renews it. Its answer is not used: a sign-in screen here would throw away what was typed.
+  const shown = useShown();
+  const [returned, setReturned] = useState(0);
+  useEffect(() => {
+    if (shown < 2 || !signedIn) return;
+    let here = true;
+    void api.get('/api/session').then(() => {
+      if (!here) return;
+      setReturned(shown);
+      void loadStatus();
+    });
+    return () => {
+      here = false;
+    };
+  }, [shown]);
+
   /**
    * A timetable problem is put right in Display, often in another tab, and the server would only notice
    * at its next poll, up to fifteen minutes later. So while this page is saying something is wrong
    * it keeps asking: at once, on the way back to this tab, and every half minute.
    */
-  const problem = signedIn && !expired && !!status?.timetable.problem;
+  const problem = !!shown && signedIn && !expired && !!status?.timetable.problem;
   useEffect(() => {
     if (!problem) return;
     const again = async () => {
@@ -200,7 +217,9 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
         rail={<Rail section={section} />}
         notice={expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
       >
-        <Panel section={section} visit={visit} version={version} status={status} statusError={statusError} loadStatus={loadStatus} />
+        <Returned.Provider value={returned}>
+          <Panel section={section} visit={visit} version={version} status={status} statusError={statusError} loadStatus={loadStatus} />
+        </Returned.Provider>
       </Shell>
     </DashboardAddress.Provider>
   );
@@ -293,7 +312,7 @@ function Sections({ section, visit, version, status, loadStatus }: { section: Se
   const { remote, timetable, pwa } = status;
   const remoteCard = <RemoteAccess status={remote} onChanged={loadStatus} />;
   /** What the reminder and announcement cards may be waiting for. */
-  const watch = `${timetable.id} ${remote.enabled}`;
+  const watch = `${timetable.id} ${remote.enabled} ${useContext(Returned)}`;
   const push = usePush(watch);
   const panes: Record<SectionId, ReactNode> = {
     overview: (

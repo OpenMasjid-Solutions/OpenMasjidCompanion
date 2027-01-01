@@ -8,16 +8,17 @@
  * Sent only to the dashboard's origin, and believed only from that origin AND that window. Nothing a
  * message says is loaded as an address: `navigate` can only pick one of this panel's own pages.
  */
+import { createContext } from 'react';
 import { navigate } from '../App';
 import { stripBase } from '../base';
-import { adminPath } from '../embed';
+import { adminPath, setShown } from '../embed';
 import { prefsStore } from '../prefs';
 import { opensSearch, typing } from './find';
 import { ADDRESS_CHANGED } from './jump';
 import type { Look } from './look';
 import { anyUnsaved, onUnsaved } from './unsaved';
 
-export type Said = { type: 'navigate'; path: string } | { type: 'appearance'; theme?: 'dark' | 'light'; accent?: string; style?: Look['style']; rtl: boolean | null };
+export type Said = { type: 'navigate'; path: string } | { type: 'visibility'; visible: boolean } | { type: 'appearance'; theme?: 'dark' | 'light'; accent?: string; style?: Look['style']; rtl: boolean | null };
 
 /** One message, or null for anything that is not the dashboard speaking or that it may not say. */
 export function readMessage(e: { origin: string; source: unknown; data: unknown }, os: string, parent: unknown): Said | null {
@@ -28,6 +29,7 @@ export function readMessage(e: { origin: string; source: unknown; data: unknown 
     const { path } = m;
     return typeof path === 'string' && path.length <= 2048 && /^\/(?![/\\])[\x21-\x7e]*$/.test(path) ? { type: 'navigate', path } : null;
   }
+  if (m.type === 'visibility') return typeof m.visible === 'boolean' ? { type: 'visibility', visible: m.visible } : null;
   if (m.type !== 'appearance') return null;
   return {
     type: 'appearance',
@@ -37,6 +39,10 @@ export function readMessage(e: { origin: string; source: unknown; data: unknown 
     rtl: typeof m.lang === 'string' ? /^(ar|fa|he|ur)\b/i.test(m.lang) : null,
   };
 }
+
+/** Changes when the dashboard has brought us back. Something may have been changed in another app
+ *  meanwhile, and we were not loaded again, so what a page shows is asked for once more. */
+export const Returned = createContext(0);
 
 /** Joins the dashboard's page, until the returned function is called. */
 export function connect(os: string, onStyle: (style: Look['style']) => void): () => void {
@@ -60,6 +66,7 @@ export function connect(os: string, onStyle: (style: Look['style']) => void): ()
       if (to !== here()) navigate(to, true); // its history has the step already
       report(); // only if we ended up somewhere else
     }
+    if (said?.type === 'visibility') setShown(said.visible);
     if (said?.type === 'appearance') {
       const { theme, accent, style, rtl } = said;
       prefsStore.patch({ ...(theme && { theme }), ...(accent && { accent }) });

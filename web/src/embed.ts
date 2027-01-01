@@ -10,6 +10,7 @@
  * SERVER knows. The address alone proves nothing, as anybody can write one. What is said to that page is
  * in admin/frame.ts.
  */
+import { useSyncExternalStore } from 'react';
 import { stripBase } from './base';
 
 declare global {
@@ -58,6 +59,43 @@ export const OS_ORIGIN: string = (() => {
     return ''; // no storage
   }
 })();
+
+// The dashboard keeps us loaded behind the app it is showing. The browser calls a page in a frame like
+// that visible, so the dashboard says so itself (`visibility`, admin/frame.ts).
+let wanted = true;
+/** Can anybody see this page: the browser's answer, and the dashboard's when we are in its page. */
+export const isShown = (): boolean => document.visibilityState === 'visible' && wanted;
+
+let was = !OS_ORIGIN || isShown();
+let times = 1;
+const listeners = new Set<() => void>();
+function check(): void {
+  if (isShown() === was) return;
+  was = !was;
+  if (was) times++;
+  for (const tell of listeners) tell();
+}
+if (OS_ORIGIN) document.addEventListener('visibilitychange', check);
+
+/** What the dashboard says. */
+export function setShown(visible: boolean): void {
+  wanted = visible;
+  check();
+}
+
+export const shownStore = {
+  get: (): number => (was ? times : 0),
+  subscribe(tell: () => void): () => void {
+    listeners.add(tell);
+    return () => void listeners.delete(tell);
+  },
+};
+
+/** In the dashboard's page: 0 while nobody can see us, else how many times we have been shown. An effect
+ *  that lists it stops in between and starts again after. Anywhere else it is always 1, so nothing changes. */
+export function useShown(): number {
+  return useSyncExternalStore(shownStore.subscribe, shownStore.get, () => 1);
+}
 
 /** Where a place in this app is inside the dashboard: always the admin panel, never what a musalli sees. */
 export function adminPath(path: string): string {

@@ -35,6 +35,7 @@ import {
   zonedTimeToEpoch,
 } from './prayerTimes';
 import { Month } from './Month';
+import { useShown } from './embed';
 import { useSwipe } from './swipe';
 import { haptic } from './haptics';
 import { MasjidLogo, Note } from './ui';
@@ -63,7 +64,10 @@ export interface Timetable {
  *  open on a shelf in the prayer hall should not be repainting every second. */
 export function useMinuteTick(): number {
   const [now, setNow] = useState(() => Date.now());
+  const shown = useShown();
   useEffect(() => {
+    if (!shown) return;
+    if (shown > 1) setNow(Date.now());
     // Line up with the start of the next minute so the countdown changes when the clock does,
     // rather than up to 59 seconds late.
     let interval: ReturnType<typeof setInterval> | undefined;
@@ -75,7 +79,7 @@ export function useMinuteTick(): number {
       clearTimeout(align);
       if (interval) clearInterval(interval);
     };
-  }, []);
+  }, [shown]);
   return now;
 }
 

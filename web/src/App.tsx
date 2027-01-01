@@ -17,7 +17,7 @@ import { Compass, Github, HandCoins, MapPin, Settings2 } from 'lucide-react';
 import { api, type AppInfo } from './api';
 import { lastLive, rememberLive, type FeedMeta } from './freshness';
 import { ONBOARDING_PATH, stripBase, withBase } from './base';
-import { OS_ORIGIN } from './embed';
+import { OS_ORIGIN, useShown } from './embed';
 import { useAppearanceSync, usePrefs, setThemeOverride } from './prefs';
 import { surfaceFor } from './periodTheme';
 import { jumuahLabels, periodOf, positionAt } from './prayerTimes';
@@ -203,7 +203,9 @@ export function App(): JSX.Element {
 
   /** The bootstrap failed or is slow, so the root has stopped waiting for it. See `rootView`. */
   const [gaveUp, setGaveUp] = useState(false);
+  const shown = useShown();
   useEffect(() => {
+    if (!shown) return;
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const slow = setTimeout(() => setGaveUp(true), BOOTSTRAP_WAIT_MS);
@@ -231,7 +233,7 @@ export function App(): JSX.Element {
       clearTimeout(retry);
       window.removeEventListener('online', pull);
     };
-  }, []);
+  }, [shown]);
 
   useEffect(() => {
     document.title = titleFor(route);

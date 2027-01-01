@@ -14,12 +14,13 @@
  * of those is invisible from here unless something says so. A tile that quietly vanishes from
  * musallis' phones with no explanation on this page is the failure this screen exists to prevent.
  */
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CircleAlert, ExternalLink, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { api } from '../api';
 import { amount } from '../Give';
 import { Note } from '../ui';
 import { Card, Toggle } from './Card';
+import { Returned } from './frame';
 import { OS_ORIGIN } from '../embed';
 import { DONATIONS, clearFocus, focusFor } from './jump';
 import { useUnsaved } from './unsaved';
@@ -93,12 +94,13 @@ export function Appeals({ visit, onChanged }: { visit: number; onChanged: () => 
   /** The control to go back to: a row that moves takes the keyboard's place with it. */
   const focusOn = useRef<string[]>([]);
 
+  const returned = useContext(Returned);
   useEffect(() => {
     void api.get<AppealsData>('/api/admin/campaigns').then((r) => {
       if (r.ok) setData(r.data);
       else setError(r.error);
     });
-  }, []);
+  }, [returned]);
 
   useEffect(() => {
     if (busy || focusOn.current.length === 0) return;
