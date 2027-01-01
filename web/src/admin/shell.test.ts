@@ -70,6 +70,8 @@ test('ON A PHONE the bar says Companion, with home and every app in a row under 
   assert.match(row, /c-apptab--on" aria-current="page"/);
   const css = readFileSync(new URL('./admin.css', import.meta.url), 'utf8');
   assert.match(css, /\.c-brand:not\(\.c-phone-only\)/, 'and the OpenMasjidOS name is put away there');
+  const phone = css.slice(css.lastIndexOf('@media (max-width: 899.98px) {'));
+  assert.match(phone, /\.c-rail__item\[aria-current='page'\]::after \{ content: none; \}/, 'the open page has no line on its tab in the bottom bar');
 });
 
 test('NO LINK TO AN OPENMASJID APP OPENS A NEW TAB', () => {

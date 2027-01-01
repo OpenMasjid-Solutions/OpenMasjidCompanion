@@ -543,7 +543,8 @@ a.c-mini__name:hover { text-decoration: underline; }
   /* Each as wide as its own name needs, or the longest one is cut short. */
   .c-rail__item { flex: 1 0 auto; align-content: center; gap: calc(var(--gap) / 2); min-inline-size: 44px; }
   .c-rail__label { position: static; padding: 0; background: none; box-shadow: none; color: inherit; font-size: var(--fs-micro); opacity: 1; }
-  [data-style="colorful"] .c-rail__item[aria-current='page']::after { inset-block: 0 auto; inset-inline: 30%; inline-size: auto; block-size: 3px; border-radius: 0 0 3px 3px; }
+  /* Here the background and the colour say which page is open, with no line. */
+  [data-style="colorful"] .c-rail__item[aria-current='page']::after { content: none; }
   /* A link on a line of its own is pressed like a button. */
   .console :is(.c-foot, .card-actions, .appeal-row__edit) .text-link, .console .appeal-row__url, a.c-mini__name { display: inline-flex; align-items: center; min-inline-size: 44px; min-block-size: 44px; }
   .c-foot { align-items: center; margin-block-end: calc(var(--gap) * -1); }

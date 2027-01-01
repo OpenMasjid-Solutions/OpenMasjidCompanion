@@ -505,6 +505,8 @@ stays blank; with no answer at all, Display's name or our App name), `style` and
 **On a phone (under 900px)** the bar says **Companion**, never OpenMasjidOS, and the tabs are a 44px row
 under it (`.c-phone-apps`) that scrolls inside itself. Standalone has the name and no row; framed has
 neither. Tabs and buttons are at least 44px there (nothing under 40px), and nothing may make the page scroll sideways.
+The open page's tab in the bottom bar has its background and colour only, never a line, and no button floats
+over a page.
 
 **Colorful or Plain, and the clock.** `style` (`colorful`, the default, or `plain`) and `clock`
 (`show`, `hour24`, `timezone`, '' for the device's own) come from `#omos=`, the look in the admin page,
