@@ -20,7 +20,9 @@ import { api } from '../api';
 import { amount } from '../Give';
 import { Note } from '../ui';
 import { Card, Toggle } from './Card';
+import { OS_ORIGIN } from '../embed';
 import { DONATIONS, clearFocus, focusFor } from './jump';
+import { useUnsaved } from './unsaved';
 import { OsFix, OsLink, useOsUrl } from './osLink';
 
 export interface AdminCampaign {
@@ -349,6 +351,7 @@ export function AppealsCard({
 function LinkForm({ startOpen, full, max, busy, onAdd }: { startOpen: boolean; full: boolean; max: number; busy: string; onAdd: (link: string) => Promise<string> }): JSX.Element {
   const [open, setOpen] = useState(startOpen);
   const [link, setLink] = useState('');
+  useUnsaved(link.trim() !== '');
   const [error, setError] = useState('');
 
   const add = async (e: FormEvent) => {
@@ -442,7 +445,7 @@ function Row({ c, chosen = false, here, children }: { c: AdminCampaign; chosen?:
         {raised && <div className="appeal-row__raised tnum">{raised}</div>}
         {c.url && (
           // Our own Donations opens in this tab like every OpenMasjid app. A pasted link is somebody else's site.
-          <a className="appeal-row__url" href={c.url} {...(c.id ? { target: '_top' } : { target: '_blank', rel: 'noopener noreferrer' })}>
+          <a className="appeal-row__url" href={c.url} {...(c.id && !OS_ORIGIN ? { target: '_top' } : { target: '_blank', rel: 'noopener noreferrer' })}>
             {c.url}
             {!c.id && <ExternalLink size={12} aria-hidden="true" />}
           </a>

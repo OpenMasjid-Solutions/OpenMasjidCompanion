@@ -7,15 +7,18 @@ import { Boundary } from './Boundary';
 import { OPENED_FROM_DASHBOARD, prefsStore, setThemeOverride } from './prefs';
 import { surfaceFor } from './periodTheme';
 import { withBase } from './base';
+import { OS_ORIGIN, adminPath } from './embed';
 import './styles/index.css';
 
 // An admin who pressed "Open" in their dashboard wants the settings, not the musalli page.
 // Decided BEFORE the first render so they never see the wrong screen flash past, and with
 // `replaceState` rather than a push so Back does not bounce them straight into it again.
+// Shown in the dashboard's own page (embed.ts), there is only the admin panel.
 // `routeOf` is what strips the tunnel prefix, so the decision below is made about the ROUTE
 // rather than a raw pathname that still carries "/companion".
 const landing = dashboardLanding(routeOf(location.pathname), OPENED_FROM_DASHBOARD);
-if (landing) history.replaceState(null, '', withBase(landing) + location.search + location.hash);
+if (OS_ORIGIN) history.replaceState(null, '', withBase(adminPath(location.pathname + location.search)) + location.hash);
+else if (landing) history.replaceState(null, '', withBase(landing) + location.search + location.hash);
 
 // Apply the persisted look and any OpenMasjidOS hand-off BEFORE the first render, so the
 // app never flashes the wrong theme at somebody in a dark prayer hall.

@@ -70,6 +70,9 @@ export function search<T extends Findable>(query: string, sections: FindSection<
     .map(({ title, found }) => ({ title, items: found.map((f) => f.item) }));
 }
 
+/** Is this somewhere a letter is only a letter? */
+export const typing = (el: Element | null): boolean => !!el?.closest('input, textarea, select, [contenteditable]');
+
 /** Does this key open the search? "/" is only a letter while somebody is typing. */
 export function opensSearch(
   e: { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean },

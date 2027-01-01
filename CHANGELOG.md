@@ -111,6 +111,12 @@ only what a masjid would actually notice. A released section is never rewritten.
   adds them.
 - The admin panel says when the app has no room for more phones to sign up, and gives clearer advice
   when it cannot read from Display or an appeal link is cut short.
+- **The admin panel can open inside your OpenMasjidOS dashboard,** under one top bar, when you are on the
+  masjid's network. Only the test reminder still needs your app's public address. Opened any other way, the
+  panel looks as it always did.
+  Needs the OpenMasjidOS update that adds it.
+- **You are asked before losing an unsaved App name or appeal link,** as you already were for contact
+  details and announcements.
 
 ## 0.3.0
 

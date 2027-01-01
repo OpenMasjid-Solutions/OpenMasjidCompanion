@@ -190,13 +190,26 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
   };
 
   /**
+   * Did this come by the HTTPS port the dashboard opens for us on the masjid's network, to show the panel
+   * in its own page? That proxy says `https` as the tunnel does. What tells them apart is that it adds
+   * the host the browser asked for, always with that port, and that Cloudflare marks everything it
+   * brings. A public address has no port. It only decides links and the page's layout: the local
+   * password stays refused here (`passwordAllowed`), as nobody in the dashboard's page needs it.
+   */
+  const onFramePort = (req: FastifyRequest): boolean =>
+    ssoConfigured() &&
+    !req.headers['cf-ray'] &&
+    req.headers['x-forwarded-proto'] === 'https' &&
+    /^[^,]+:\d{2,5}$/.test(String(req.headers['x-forwarded-host'] ?? ''));
+
+  /**
    * Where a link to the OpenMasjidOS dashboard goes: `/` through the tunnel, where it is the root
    * of this same hostname, its own address on the masjid's network, and '' when there is nowhere
    * to send anybody. The network address is never given out to a request from outside.
    */
   const dashboardFor = (req: FastifyRequest): string => {
     if (!ssoConfigured()) return '';
-    if (!fromOutside(req)) return config.omosBaseUrl;
+    if (!fromOutside(req) || onFramePort(req)) return config.omosBaseUrl;
     return cookiePath(req) === '/' ? '' : '/';
   };
   const PASSWORD_FROM_OUTSIDE =
@@ -1233,7 +1246,8 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
       const known = appearanceCache.peek().value;
       look = known && inlineLook(known);
     }
-    return reply.type('text/html').send(injectBase(rawIndex, getBasePath(), look));
+    const os = onFramePort(req) && URL.canParse(config.omosBaseUrl) ? new URL(config.omosBaseUrl).origin : '';
+    return reply.type('text/html').send(injectBase(rawIndex, getBasePath(), look, os));
   };
 
   // The admin panel is never cached — not by a browser, not by the service worker that arrives
@@ -1258,7 +1272,7 @@ export async function buildServer(deps: ServerDeps): Promise<FastifyInstance> {
     // it now and send the browser back to the same address, which will then route. Only when the
     // new prefix matches this URL, so the redirected request is stripped and this cannot loop.
     const original = req.originalUrl;
-    if (original === req.url && (req.headers['cf-ray'] || req.headers['x-forwarded-proto'])) {
+    if (original === req.url && !onFramePort(req) && (req.headers['cf-ray'] || req.headers['x-forwarded-proto'])) {
       await refreshSiteNow();
       if (stripBasePath(original, getBasePath()) !== original && original.startsWith('/') && !original.startsWith('//')) {
         return reply.header('cache-control', 'no-store').redirect(original, 307);

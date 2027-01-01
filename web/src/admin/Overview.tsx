@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CalendarClock, ChartNoAxesColumn, HandCoins, Megaphone, QrCode, Smartphone, SquareArrowOutUpRight, type LucideIcon } from 'lucide-react';
 import { api } from '../api';
 import { withBase } from '../base';
+import { OS_ORIGIN } from '../embed';
 import { formatDayLong, formatStamp } from '../dates';
 import { formatTime, positionAt, slotsFor, todayInZone } from '../prayerTimes';
 import { useMinuteTick, type Timetable } from '../Today';
@@ -25,7 +26,7 @@ type Asked<T> = T | null | 'failed';
 
 const TIMES = '/api/public/timetable';
 
-export function Overview({ open, timetable, push, setup }: { open: boolean; timetable: TimetableStatus; push: Push; setup: ReactNode }): JSX.Element {
+export function Overview({ open, timetable, push, publicUrl, setup }: { open: boolean; publicUrl: string; timetable: TimetableStatus; push: Push; setup: ReactNode }): JSX.Element {
   const [visits, setVisits] = useState<Asked<Breakdown>>(null);
   const [appeals, setAppeals] = useState<Asked<AppealsData>>(null);
   const [times, setTimes] = useState<Asked<Timetable>>(null);
@@ -101,9 +102,13 @@ export function Overview({ open, timetable, push, setup }: { open: boolean; time
               <PageLink to="share" className="btn">
                 <QrCode size={15} aria-hidden="true" /> Share &amp; poster
               </PageLink>
-              <a className="btn" href={withBase('/')}>
-                <SquareArrowOutUpRight size={15} aria-hidden="true" /> Open the public app
-              </a>
+              {/* In the dashboard's page this address is the dashboard's own port for us, so only the
+                  real one will do, and there is none until the app is shared. */}
+              {(!OS_ORIGIN || publicUrl) && (
+                <a className="btn" {...(OS_ORIGIN ? { href: publicUrl, target: '_blank', rel: 'noopener noreferrer' } : { href: withBase('/') })}>
+                  <SquareArrowOutUpRight size={15} aria-hidden="true" /> Open the public app
+                </a>
+              )}
             </div>
           </Card>
 

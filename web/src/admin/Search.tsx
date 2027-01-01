@@ -11,7 +11,7 @@ import { useDialog } from '../dialog';
 import { navigate } from '../App';
 import { AppSymbol, knownApp } from './AppSymbol';
 import type { AppealsData } from './Appeals';
-import { opensSearch, search, type Findable, type FindSection } from './find';
+import { opensSearch, search, type Findable, type FindSection, typing } from './find';
 import type { PushStatus } from './Notifications';
 import { DashboardAddress, osAddress } from './osLink';
 import type { Listing } from './Scheduled';
@@ -98,8 +98,6 @@ export function findable(loaded: Loaded, apps: ShellApp[] | null, dashboard: str
 /** The last row, for what only OpenMasjidOS can look through. */
 export const askOs = (dashboard: string, hostname: string, query: string): string =>
   dashboard && osAddress(dashboard, `/?search=1${query.trim() && `&q=${encodeURIComponent(query.trim())}`}`, hostname);
-
-const typing = (el: Element | null) => !!el?.closest('input, textarea, select, [contenteditable]');
 
 export function Search({ apps }: { apps: ShellApp[] | null }): JSX.Element {
   const [open, setOpen] = useState(false);

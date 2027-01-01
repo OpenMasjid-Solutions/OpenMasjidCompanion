@@ -519,6 +519,18 @@ only open a page: nothing may save, send or switch until somebody presses it.** 
 `focus` is cleared once used, and an unknown id gets a plain notice. The older
 `/admin/times?focus=contact` is still sent out by OpenMasjidOS and must keep leading there.
 
+**Inside the dashboard ("One Dashboard", framed mode).** OpenMasjidOS can show `/admin` in a frame under its
+own top bar, on the LAN only, from an HTTPS port of its own. `web/src/embed.ts` decides once, before the
+first render, and **all three must hold**: we are in a frame, `#omos=` says `embed: 1`, and its
+`parentOrigin` is the dashboard our server wrote into the page (`window.__OMOS_OS__`). Otherwise nothing
+changes. Framed means: no top bar of ours, always an admin page whatever address was asked for (never the
+musalli's app), no service worker, and no appearance or app-list polling. `web/src/admin/frame.ts` is the
+whole conversation (`ns: 'omos-embed', v: 1`): we send `ready`, `route`, `open-os`, `search` and
+`unsaved`; we obey `navigate` and `appearance`, from that window and that origin only, and never post to
+`'*'`. A link to OpenMasjidOS or another app is always `open-os`, never followed in the frame, and nothing
+copied, printed or opened in a new tab may carry the frame's own port. The message format is OpenMasjidOS's:
+change it there first.
+
 ### 6.2a The masjid's profile
 
 `GET /api/fabric/masjid` (`fetchMasjidProfile`), in memory only and never on the volume. A 404 is an
@@ -785,14 +797,16 @@ page at a time, each with an address. The design is the platform's: change it th
 - **Appeals** (`appeals`): a switch per appeal, saved as it is pressed; up and down buttons for the
   order; why anything is hidden; test-mode warnings; a folded box for a link from another site.
 - **Reminders** (`reminders`): how reminders are doing (count, test, privacy). On a phone the rail is a bar
-  along the bottom with no room for it, so it is in the top bar's `⋯` menu.
+  along the bottom with no room for it, so it is in the top bar's `⋯` menu (framed there is no top bar, so it is
+  in the bottom one).
 - **Settings**, with a list of its own: **Contact details** (`contact`); **Share & poster** (`share`): QR and
   poster, app name and icon, then **Who's using it**, the answer to "did the poster work?"; **Advanced**
   (`advanced`): Remote access once it is on, the Near me method for an older Display, the month view's
   Maghrib marks, the test alert.
 
 Every page stays mounted and the closed ones are `hidden`, so half-typed text survives a look at
-another; leaving the panel with something unsaved asks first (`unsaved.ts`). Cards, setting rows and
+another; leaving the panel with something unsaved asks first (`unsaved.ts`). Every form that is saved by a
+button calls `useUnsaved`; framed, the dashboard is told and does the asking. Cards, setting rows and
 switches come from `web/src/admin/Card.tsx`. The account menu has the version, **What's new** from the
 changelog and the **Source code** link.
 
@@ -888,6 +902,9 @@ musalli half; it refines this section rather than replacing it.
   route for the masjid's own network, never something a stranger with the QR code can guess at.
   Through the tunnel the admin cookie is also scoped to the base path, because every app shares
   that hostname (`server.ts` `cookiePath`).
+- **The dashboard's own HTTPS port is not the tunnel** (`onFramePort`: no `cf-ray`, and an
+  `x-forwarded-host` with a port). It decides only what the page is told about the dashboard's address,
+  never who may sign in: the password rule above is the same there, so a framed admin comes in by SSO.
 - **Uploads** (the icon) are type/size-validated and re-encoded server-side; nothing is served
   back byte-for-byte from an upload.
 - Behind the OS proxy, trust `X-Forwarded-*` **only** because the platform's ingress sanitises

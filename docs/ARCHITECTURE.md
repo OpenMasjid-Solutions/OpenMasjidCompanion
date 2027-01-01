@@ -2052,3 +2052,23 @@ The rules are in CLAUDE.md §6.2, §11 and §12. The reasons that are not obviou
   minute, so a timetable chosen a moment ago showed as "no times for today".
 - **The search is a port of OpenMasjidOS's.** Results and keys should feel the same in every app: change
   it there first.
+
+## Inside the dashboard: One Dashboard (after 0.3.1-dev.12)
+
+The rules are in CLAUDE.md §6.2. The reasons that are not obvious from them:
+
+- **The address alone proves nothing.** Anybody can frame a page and write `embed: 1` after it, so the
+  parent it names has to be one our server knows. The box has more than one name, so the host the frame
+  itself was opened at, on the standard port, counts too. Another port is another app and does not.
+- **The dashboard is remembered for the tab.** The fragment is taken out of the address at once, and a
+  reload inside the frame would otherwise bring back a second top bar.
+- **Our own navigation still uses `pushState`.** The dashboard replaces its own address after each
+  `route`, so Back steps through our pages once and not twice. `navigate` replaces, and is not echoed.
+- **`ready` waits for nothing.** It is sent when the panel mounts, before any answer from the server, or a
+  slow Display would look like an app that failed to open.
+- **`lang` only turns the layout round.** Our words are English, so claiming another language on `<html>`
+  would have a screen reader read English with the wrong voice.
+- **"Open the public app" needs the public address there.** The frame's port must not be handed out and the
+  server does not know its own direct port, so the button is not shown until the app is shared online.
+- **The test reminder explains itself.** It needs the service worker of the public address. In the frame it
+  would have waited for ever.

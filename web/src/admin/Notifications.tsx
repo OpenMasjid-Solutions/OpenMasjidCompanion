@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Megaphone, RefreshCw, Send, TriangleAlert } from 'lucide-react';
 import { api } from '../api';
+import { OS_ORIGIN } from '../embed';
 import { Note } from '../ui';
 import { formatStamp } from '../dates';
 import { Card } from './Card';
@@ -105,6 +106,8 @@ export function Reminders({ push }: { push: Push }): JSX.Element {
    * rather than failing.
    */
   const test = async () => {
+    // Reminders belong to the app's public address, and this page is at another one.
+    if (OS_ORIGIN) return setResult('This test doesn’t work inside the dashboard. Open this page at your app’s public address, on a device that gets reminders, and try again there.');
     setBusy('test');
     setResult('');
     try {

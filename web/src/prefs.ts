@@ -21,6 +21,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
+import { OS_ORIGIN } from './embed';
 import type { SkyMode } from './periodTheme';
 import { isAsr, isMethod, type AsrRule, type MethodId } from './calc';
 
@@ -387,7 +388,7 @@ export function usePrefs(): Prefs {
 export function useAppearanceSync(): void {
   const { followOmos } = usePrefs();
   useEffect(() => {
-    if (!followOmos) return;
+    if (!followOmos || OS_ORIGIN) return; // in the dashboard's page it tells us itself, sooner
     let alive = true;
     const pull = async () => {
       const r = await api.get<OmosAppearance>('/api/public/appearance');

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { withBase } from '../base';
 import { navigate } from '../App';
+import { OS_ORIGIN } from '../embed';
 import { usePrefs } from '../prefs';
 import { AppSymbol, knownApp } from './AppSymbol';
 import { clockText, launchLook, type Clock, type Look } from './look';
@@ -101,10 +102,10 @@ const NOTHING: ShellInfo = { masjidName: '', apps: null };
 
 /** Asked on arrival, on the way back to this tab, and every half minute, as the theme is. A plain fetch and not `api`: this is only
  *  decoration, and one refused in the background must not raise "your sign-in has timed out". */
-export function useShellInfo(signedIn: boolean): ShellInfo {
+export function useShellInfo(wanted: boolean): ShellInfo {
   const [info, setInfo] = useState<ShellInfo>(() => ({ ...NOTHING, ...launchLook() }));
   useEffect(() => {
-    if (!signedIn) return;
+    if (!wanted) return;
     let alive = true;
     const load = async () => {
       if (document.hidden) return;
@@ -126,7 +127,7 @@ export function useShellInfo(signedIn: boolean): ShellInfo {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [signedIn]);
+  }, [wanted]);
   return info;
 }
 
@@ -271,18 +272,18 @@ export function SettingsNav({ section }: { section: SectionId }): JSX.Element {
   );
 }
 
-/** The window itself. `bare` is for the screens before the panel: no rail, nothing to move between. */
+/** The window itself. In the dashboard's page its own top bar is there already. `bare` is for the screens before the panel: no rail, nothing to move between. */
 export function Shell({ bar, rail, notice, children }: { bar?: ReactNode; rail?: ReactNode; notice?: ReactNode; children: ReactNode }): JSX.Element {
   const { accent } = usePrefs();
   return (
-    <div className={rail ? 'c-shell console' : 'c-shell c-shell--bare console'} data-accent={accent}>
+    <div className={`c-shell${rail ? '' : ' c-shell--bare'}${OS_ORIGIN && ' c-shell--framed'} console`} data-accent={accent}>
       {/* A button, not a "#" link: with our <base> that would leave the page. */}
       {rail && (
         <button type="button" className="c-skip btn btn--primary" onClick={focusMain}>
           Skip to the page
         </button>
       )}
-      {bar}
+      {!OS_ORIGIN && bar}
       {rail}
       {notice && <div className="c-lost">{notice}</div>}
       {children}

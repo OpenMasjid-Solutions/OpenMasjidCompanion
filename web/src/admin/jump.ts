@@ -28,12 +28,16 @@ export function focusFor(section: 'contact' | 'appeals', at: { pathname: string;
   return new URLSearchParams(at.search).get('focus') ?? '';
 }
 
+/** The address was tidied without going anywhere. For the dashboard, when it shows us in its page. */
+export const ADDRESS_CHANGED = 'omc-address';
+
 /** Once shown, so refreshing the page does not do it again. */
 export function clearFocus(): void {
   const q = new URLSearchParams(location.search);
   q.delete('focus');
   const rest = q.toString();
   history.replaceState(history.state, '', location.pathname + (rest && `?${rest}`) + location.hash);
+  window.dispatchEvent(new Event(ADDRESS_CHANGED));
 }
 
 /** Where signing in should lead: straight back to this page, or the dashboard from the front one. */

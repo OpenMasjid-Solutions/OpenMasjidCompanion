@@ -133,11 +133,12 @@ export function inlineLook(a: Appearance): InlineLook {
  * One built image works at the root and under any prefix because this is done per
  * request, not at build time.
  */
-export function injectBase(html: string, base: string, look?: InlineLook): string {
+export function injectBase(html: string, base: string, look?: InlineLook, osOrigin = ''): string {
   const safe = base.replace(SAFE_PATH_CHARS, '');
   const lookJs = look ? `;window.__OMOS_LOOK__=${JSON.stringify(look)}` : '';
+  const osJs = osOrigin && `;window.__OMOS_OS__=${JSON.stringify(osOrigin)}`; // an origin: no quote or bracket can be in one
   const head =
-    `<base href="${safe}/">\n    <script>window.__OMOS_BASE__=${JSON.stringify(safe)}${lookJs}</script>`;
+    `<base href="${safe}/">\n    <script>window.__OMOS_BASE__=${JSON.stringify(safe)}${lookJs}${osJs}</script>`;
   // Vite emits a bare `<head>`, but match attributes too so a future template change
   // cannot silently turn this into a no-op that only shows up behind the tunnel.
   const m = /<head(\s[^>]*)?>/i.exec(html);

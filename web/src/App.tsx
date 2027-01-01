@@ -17,6 +17,7 @@ import { Compass, Github, HandCoins, MapPin, Settings2 } from 'lucide-react';
 import { api, type AppInfo } from './api';
 import { lastLive, rememberLive, type FeedMeta } from './freshness';
 import { ONBOARDING_PATH, stripBase, withBase } from './base';
+import { OS_ORIGIN } from './embed';
 import { useAppearanceSync, usePrefs, setThemeOverride } from './prefs';
 import { surfaceFor } from './periodTheme';
 import { jumuahLabels, periodOf, positionAt } from './prayerTimes';
@@ -281,7 +282,7 @@ export function App(): JSX.Element {
    * never registered and no install strip appears, which is correct rather than a limitation.
    */
   const secure = !!info?.remote.secure;
-  const { updateReady, applyUpdate } = useServiceWorker(secure);
+  const { updateReady, applyUpdate } = useServiceWorker(secure && !OS_ORIGIN);
   const install = useInstall(secure);
 
   // Fetched here rather than in the page, because the TAB BAR needs to know whether there is a

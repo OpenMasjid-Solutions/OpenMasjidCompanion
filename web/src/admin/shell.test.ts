@@ -57,9 +57,10 @@ test('standalone carries this app’s own name and nowhere to go', () => {
 
 test('NO LINK TO AN OPENMASJID APP OPENS A NEW TAB', () => {
   assert.doesNotMatch(bar('/', { masjidName: 'M', apps: APPS }), /_blank/);
-  // The only new tabs in the panel: the source on GitHub, and a pasted link to somebody else's site.
+  // The only new tabs in the panel: the source on GitHub (two places), a pasted link to somebody else's
+  // site, and our own public app when the dashboard shows us in its page.
   const uses = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8').match(/_blank/g)?.length ?? 0;
-  assert.deepEqual(['AccountMenu.tsx', 'Appeals.tsx', 'osLink.tsx', 'Shell.tsx', 'Overview.tsx', 'Auth.tsx', 'Search.tsx'].map((f) => uses(`./${f}`)), [1, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(['AccountMenu.tsx', 'Appeals.tsx', 'osLink.tsx', 'Shell.tsx', 'Overview.tsx', 'Auth.tsx', 'Search.tsx'].map((f) => uses(`./${f}`)), [2, 1, 0, 0, 1, 0, 0]);
 });
 
 test('an app is known by its id, and a copy of one is still that app', () => {

@@ -18,6 +18,7 @@ import { useDialog } from '../dialog';
 import { Github, LayoutDashboard, LogOut, Moon, Palette, Sparkles, Sun, UserRound, X } from 'lucide-react';
 import { api } from '../api';
 import { prefsStore, usePrefs } from '../prefs';
+import { Card } from './Card';
 import { Menu } from './Menu';
 import { useOsUrl } from './osLink';
 import { anyUnsaved } from './unsaved';
@@ -134,6 +135,24 @@ function WhatsNew({ onClose }: { onClose: () => void }): JSX.Element {
         </div>
       </div>
     </div>
+  );
+}
+
+/** What is left of the account menu when the dashboard's bar stands in for ours. */
+export function About({ version }: { version: string }): JSX.Element {
+  const [whatsNew, setWhatsNew] = useState(false);
+  return (
+    <Card title="About" sub={`OpenMasjid Companion, version ${version}`}>
+      <div className="card-actions">
+        <button className="btn" onClick={() => setWhatsNew(true)}>
+          <Sparkles size={15} aria-hidden="true" /> What&rsquo;s new
+        </button>
+        <a className="btn" href={REPO} target="_blank" rel="noopener noreferrer">
+          <Github size={15} aria-hidden="true" /> Source code
+        </a>
+      </div>
+      {whatsNew && <WhatsNew onClose={() => setWhatsNew(false)} />}
+    </Card>
   );
 }
 

@@ -16,10 +16,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { api } from '../api';
 import { stripBase } from '../base';
 import { navigate } from '../App';
+import { OS_ORIGIN } from '../embed';
 import type { AppInfo } from '../api';
 import { useSession } from './session';
 import { Auth } from './Auth';
-import { AccountMenu } from './AccountMenu';
+import { About, AccountMenu } from './AccountMenu';
+import { connect } from './frame';
+import type { Look } from './look';
 import { RemoteAccess, type RemoteStatus } from './RemoteAccess';
 import { MonthMarks, TimetablePicker, type TimetableStatus } from './Timetable';
 import { Appearance, type PwaStatus } from './Appearance';
@@ -78,10 +81,14 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
     if (to) navigate(to, true);
   }, [subRoute]);
 
-  const shellInfo = useShellInfo(signedIn);
+  // Shown in the dashboard's page: it has the bar, and it says how we should look.
+  const [told, setTold] = useState<Look['style']>();
+  useEffect(() => (OS_ORIGIN ? connect(OS_ORIGIN, setTold) : undefined), []);
+
+  const shellInfo = useShellInfo(signedIn && !OS_ORIGIN);
   // On the page itself, like the theme, and before the first frame is drawn. Off again on the way out:
   // the musalli's pages have a look of their own.
-  const style = shellInfo.style ?? 'colorful';
+  const style = told ?? shellInfo.style ?? 'colorful';
   useLayoutEffect(() => {
     document.documentElement.dataset.style = style;
     return () => {
@@ -153,7 +160,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
 
   if (state && state.kind !== 'in') {
     return (
-      <DashboardAddress.Provider value={state.session.sso.dashboard}>
+      <DashboardAddress.Provider value={OS_ORIGIN || state.session.sso.dashboard}>
         <Shell bar={<TopBar info={shellInfo} />}>
           <Auth state={state} onSignedIn={refresh} />
         </Shell>
@@ -182,7 +189,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
   }
 
   return (
-    <DashboardAddress.Provider value={session.sso.dashboard}>
+    <DashboardAddress.Provider value={OS_ORIGIN || session.sso.dashboard}>
       <Shell
         bar={
           <TopBar info={shellInfo} search={<Search apps={shellInfo.apps} />}>
@@ -193,7 +200,7 @@ export default function Admin({ info }: { info: AppInfo | null }): JSX.Element {
         rail={<Rail section={section} />}
         notice={expired && <SignedOut onSignIn={refresh} busy={reloading} error={error} />}
       >
-        <Panel section={section} visit={visit} status={status} statusError={statusError} loadStatus={loadStatus} />
+        <Panel section={section} visit={visit} version={version} status={status} statusError={statusError} loadStatus={loadStatus} />
       </Shell>
     </DashboardAddress.Provider>
   );
@@ -223,12 +230,14 @@ export function SignedOut({ onSignIn, busy, error }: { onSignIn: () => void; bus
 export function Panel({
   section,
   visit = 0,
+  version = '',
   status,
   statusError,
   loadStatus,
 }: {
   section: SectionId;
   visit?: number;
+  version?: string;
   status: AdminStatus | null;
   statusError: string;
   loadStatus: () => Promise<void>;
@@ -266,7 +275,7 @@ export function Panel({
             </div>
           </div>
           {status ? (
-            <Sections section={section} visit={visit} status={status} loadStatus={loadStatus} />
+            <Sections section={section} visit={visit} version={version} status={status} loadStatus={loadStatus} />
           ) : statusError ? (
             <StatusFailed error={statusError} onRetry={loadStatus} />
           ) : (
@@ -280,7 +289,7 @@ export function Panel({
 
 /** Every section, with only the open one showing: a half-typed announcement has to survive a look
  *  at another section, so the rest are hidden rather than taken away. */
-function Sections({ section, visit, status, loadStatus }: { section: SectionId; visit: number; status: AdminStatus; loadStatus: () => Promise<void> }): JSX.Element {
+function Sections({ section, visit, version, status, loadStatus }: { section: SectionId; visit: number; version: string; status: AdminStatus; loadStatus: () => Promise<void> }): JSX.Element {
   const { remote, timetable, pwa } = status;
   const remoteCard = <RemoteAccess status={remote} onChanged={loadStatus} />;
   /** What the reminder and announcement cards may be waiting for. */
@@ -292,6 +301,7 @@ function Sections({ section, visit, status, loadStatus }: { section: SectionId; 
         open={section === 'overview'}
         timetable={timetable}
         push={push}
+        publicUrl={remote.enabled ? remote.publicUrl : ''}
         setup={
           <>
             {/* The first step until it is done, because nothing else works without it. Then it is
@@ -341,6 +351,7 @@ function Sections({ section, visit, status, loadStatus }: { section: SectionId; 
         {!timetable.calcFromDisplay && <CalcForm />}
         {timetable.id && <MonthMarks status={timetable} onChanged={loadStatus} />}
         {remote.configured && <AlertCheck />}
+        {OS_ORIGIN && <About version={version} />}
       </>
     ),
   };

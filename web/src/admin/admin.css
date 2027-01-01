@@ -204,6 +204,9 @@
 .c-shell--bare { grid-template: 'top' var(--topbar-h) 'main' minmax(0, 1fr) / minmax(0, 1fr); }
 /* The shell is exactly the window, so what is round it must not be taller and scroll too. */
 :is(html, body, #root):has(.c-shell) { min-block-size: 0; }
+/* In OpenMasjidOS's own page, under its top bar. */
+.c-shell--framed { grid-template: 'rail lost' auto 'rail main' minmax(0, 1fr) / var(--rail-w) minmax(0, 1fr); }
+.c-shell--framed.c-shell--bare { grid-template: 'main' minmax(0, 1fr) / minmax(0, 1fr); }
 .shell:has(> .c-shell), .shell:has(> .console--poster) { display: block; min-block-size: 0; padding: 0; }
 
 .c-main { grid-area: main; position: relative; isolation: isolate; min-inline-size: 0; min-block-size: 0; }
@@ -520,13 +523,14 @@ a.c-mini__name:hover { text-decoration: underline; }
 @media (max-width: 899.98px) {
   .c-shell { grid-template: 'top' var(--topbar-h) 'lost' auto 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
   .c-shell--bare { grid-template: 'top' var(--topbar-h) 'main' minmax(0, 1fr) / minmax(0, 1fr); }
+  .c-shell--framed { grid-template: 'lost' auto 'main' minmax(0, 1fr) 'rail' 56px / minmax(0, 1fr); }
   .c-topbar .c-apptab--home, .c-apptabs, .c-masjid, .clock-widget { display: none; }
   .c-topbar__start { flex: 1 1 0; min-inline-size: 0; }
   .c-tray { flex: none; }
   .c-page { flex-direction: column; }
   .c-page__body { padding-inline: var(--pad); }
   .c-rail { flex-direction: row; padding: 0; border-inline-end: 0; border-block-start: 1px solid var(--line); }
-  .c-rail hr, .c-rail__item--more { display: none; }
+  .c-rail hr, .c-shell:not(.c-shell--framed) .c-rail__item--more { display: none; }
   /* The page that is open is behind this button. */
   .c-phone-only--on .c-roundbtn { color: var(--accent); }
   /* A finger has no hover to ask an icon its name with, so here the names stay. */

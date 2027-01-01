@@ -244,6 +244,32 @@ test('from outside, the app’s own password is refused — right or wrong, in a
   }
 });
 
+test('THE DASHBOARD’S OWN PORT IS NOT THE TUNNEL: the page is told who the dashboard is, and nobody else’s is', async () => {
+  const platform = await startPlatform();
+  const { app, cleanup } = await coldServer(platform.url);
+  const FRAME = { 'x-forwarded-proto': 'https', 'x-forwarded-host': '192.168.1.10:8452' };
+  try {
+    const page = async (url: string, headers: Record<string, string>) => {
+      const r = await app.inject({ method: 'GET', url, headers });
+      return [r.statusCode, /__OMOS_OS__="([^"]*)"/.exec(r.body)?.[1]];
+    };
+    for (const url of ['/', '/admin', '/admin/notices?x=1']) assert.deepEqual(await page(url, FRAME), [200, platform.url], url);
+    assert.deepEqual(await page('/admin', {}), [200, undefined], 'our own port');
+    await app.inject({ method: 'GET', url: `${BASE}/`, headers: TUNNEL }); // learns the prefix
+    assert.deepEqual(await page(`${BASE}/admin`, FRAME), [200, platform.url], 'a reload, at the address we write ourselves');
+    for (const more of <Record<string, string>[]>[{ 'cf-ray': 'x' }, { 'x-forwarded-host': 'omos.example.org' }, { 'x-forwarded-proto': 'http' }]) {
+      assert.deepEqual(await page(`${BASE}/admin`, { ...FRAME, ...more }), [200, undefined], JSON.stringify(more));
+    }
+    const session = async (headers: Record<string, string>) => (await app.inject({ method: 'GET', url: `${BASE}/api/session`, headers })).json<{ data: { passwordAllowed: boolean; sso: { dashboard: string } } }>().data;
+    assert.equal((await session(FRAME)).sso.dashboard, platform.url);
+    assert.equal((await session({ ...FRAME, 'cf-ray': 'x' })).sso.dashboard, '/');
+    assert.equal((await session(FRAME)).passwordAllowed, false, 'the password rule is as it was');
+  } finally {
+    await cleanup();
+    await platform.close();
+  }
+});
+
 test('nobody on the internet can claim the admin password, even while OpenMasjidOS is not answering', async () => {
   // The recovery route opens when the platform does not answer. A request from outside proves
   // the platform is up, but our own check of it can still time out — and that must not hand the

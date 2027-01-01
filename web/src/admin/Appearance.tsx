@@ -14,6 +14,7 @@ import { ImageUp, RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import { withBase } from '../base';
 import { Card } from './Card';
+import { useUnsaved } from './unsaved';
 
 export interface PwaStatus {
   appName: string;
@@ -34,6 +35,7 @@ export function Appearance({ status, onChanged }: { status: PwaStatus; onChanged
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(() => Date.now());
   const file = useRef<HTMLInputElement>(null);
+  useUnsaved(name.trim() !== status.appName); // it is saved without the spaces round it
 
   // Follow the server when it changes underneath us — picking a different timetable can change
   // which logo the icon comes from.
