@@ -26,6 +26,7 @@ const APPS = [
   { id: 'companion', name: 'Companion', running: true },
   { id: 'custom-notes', name: 'Notes', running: false },
 ];
+const phoneRow = (html: string) => html.match(/<nav class="c-phone-apps c-phone-only" aria-label="Apps">.*?<\/nav>/)?.[0];
 const bar = (address: string, info?: Info) =>
   renderToStaticMarkup(createElement(DashboardAddress.Provider, { value: address }, createElement(TopBar, { info })));
 
@@ -35,7 +36,7 @@ test('UNDER OPENMASJIDOS THE BAR IS ITS BAR: home, the apps, this one lit, and t
   assert.match(html, /href="\/open\/display" target="_top" aria-label="Display"/);
   assert.match(html, /href="\/open\/custom-notes" target="_top" aria-label="Notes \(stopped\)"[^>]*>.*c-dot--off/);
   assert.match(html, /<a href="\/companion\/admin" class="c-apptab c-apptab--on" aria-current="page">/);
-  assert.equal(html.match(/aria-current/g)?.length, 1);
+  assert.equal(html.match(/aria-current/g)?.length, 2, 'once in the bar and once in the phone row: only one is ever drawn');
   assert.doesNotMatch(html, /\/open\/companion/, 'its own tab is this page');
   assert.match(html, /<bdi>Masjid &lt;An-Noor&gt;<\/bdi>/);
   assert.match(html, /clock-time/);
@@ -45,14 +46,30 @@ test('UNDER OPENMASJIDOS THE BAR IS ITS BAR: home, the apps, this one lit, and t
 test('NO APP LIST still leaves the way home and this app’s own tab', () => {
   const html = bar('/', { masjidName: '', apps: null });
   assert.match(html, /c-apptab--home/);
-  assert.equal(html.match(/class="c-apptab[ "]/g)?.length, 2);
+  assert.equal(html.replace(phoneRow(html)!, '').match(/class="c-apptab[ "]/g)?.length, 2);
+  assert.equal(phoneRow(html)!.match(/class="c-apptab[ "]/g)?.length, 2);
   assert.match(html, /c-apptab--on/);
 });
 
 test('standalone carries this app’s own name and nowhere to go', () => {
   const html = bar('', { masjidName: 'M', apps: null });
   assert.match(html, /OpenMasjid Companion/);
-  assert.doesNotMatch(html, /c-apptab|OpenMasjidOS|\/open\//);
+  assert.doesNotMatch(html, /c-apptab|c-phone-apps|OpenMasjidOS|\/open\//);
+});
+
+test('ON A PHONE the bar says Companion, with home and every app in a row under it', () => {
+  const html = bar('/', { masjidName: 'M', apps: APPS });
+  for (const h of [html, bar('', { masjidName: 'M', apps: null })]) {
+    assert.match(h, /<header class="c-topbar"><div class="c-topbar__start"><a [^>]*class="c-brand c-phone-only"[^>]*>.*?<\/svg>Companion<\/a>/);
+  }
+  const row = phoneRow(html)!;
+  assert.ok(html.endsWith(row), 'under the bar, not in it');
+  assert.match(row, /<a class="c-apptab" href="\/" target="_top" aria-label="Home"/);
+  assert.match(row, /href="\/open\/display" target="_top" aria-label="Display"/);
+  assert.match(row, /aria-label="Notes \(stopped\)"[^>]*>.*c-dot--off/);
+  assert.match(row, /c-apptab--on" aria-current="page"/);
+  const css = readFileSync(new URL('./admin.css', import.meta.url), 'utf8');
+  assert.match(css, /\.c-brand:not\(\.c-phone-only\)/, 'and the OpenMasjidOS name is put away there');
 });
 
 test('NO LINK TO AN OPENMASJID APP OPENS A NEW TAB', () => {

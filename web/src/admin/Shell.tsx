@@ -162,10 +162,21 @@ export function TopBar({ info = NOTHING, search, children }: { info?: ShellInfo;
   const home = useOsUrl('/');
   const apps = info.apps ?? [];
   const own = apps.find((a) => a.id === 'companion') ?? apps.find((a) => knownApp(a.id) === 'companion');
+  const tabs = (
+    <>
+      {!own && <OwnTab name="Companion" />}
+      {apps.map((a) => (a === own ? <OwnTab key={a.id} name={a.name || 'Companion'} /> : <AppTab key={a.id} app={a} />))}
+    </>
+  );
   const mask = `url(${withBase('/os-mark.png')}) center / contain no-repeat`;
-  return (
+  const bar = (
     <header className="c-topbar">
       <div className="c-topbar__start">
+        {/* A phone has room for one name, and it is the app that is open. */}
+        <PageLink to="overview" className="c-brand c-phone-only">
+          <AppSymbol id="companion" size={22} />
+          Companion
+        </PageLink>
         {hosted ? (
           <>
             <a className="c-brand" href={home} {...TOP}>
@@ -177,8 +188,7 @@ export function TopBar({ info = NOTHING, search, children }: { info?: ShellInfo;
               Home
             </a>
             <nav className="c-apptabs" aria-label="Apps">
-              {!own && <OwnTab name="Companion" />}
-              {apps.map((a) => (a === own ? <OwnTab key={a.id} name={a.name || 'Companion'} /> : <AppTab key={a.id} app={a} />))}
+              {tabs}
             </nav>
           </>
         ) : (
@@ -197,6 +207,32 @@ export function TopBar({ info = NOTHING, search, children }: { info?: ShellInfo;
         {children}
       </div>
     </header>
+  );
+  return (
+    <>
+      {bar}
+      {hosted && (
+        <PhoneApps count={apps.length}>
+          <a className="c-apptab" href={home} {...TOP} aria-label="Home" title="Home">
+            <House size={20} strokeWidth={1.5} aria-hidden="true" />
+          </a>
+          {tabs}
+        </PhoneApps>
+      )}
+    </>
+  );
+}
+
+/** The same tabs on a phone, in a row of their own that you can swipe. */
+function PhoneApps({ count, children }: { count: number; children: ReactNode }): JSX.Element {
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    row.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [count]);
+  return (
+    <nav ref={row} className="c-phone-apps c-phone-only" aria-label="Apps">
+      {children}
+    </nav>
   );
 }
 

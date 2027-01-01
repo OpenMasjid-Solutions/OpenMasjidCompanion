@@ -118,6 +118,9 @@ only what a masjid would actually notice. A released section is never rewritten.
 - **Switching apps in the dashboard keeps your place.** Companion rests completely while another app is
   showing, then comes back to the same page with what you were typing, and with anything new from Display
   or Donations.
+- **The admin panel is easier to use on a phone.** The top bar says Companion, with a row under it that
+  goes to your dashboard and your other apps. Buttons and links are big enough to tap, the names along
+  the bottom are no longer cut short, and nothing hides behind them.
 - **You are asked before losing an unsaved App name or appeal link,** as you already were for contact
   details and announcements.
 

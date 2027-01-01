@@ -502,6 +502,10 @@ an older OpenMasjidOS, leaves just our own tab. A tab goes to `/open/<appId>`, r
 app keeps its tab with a grey dot. The same answer has the masjid's name for the middle of the bar (blank
 stays blank; with no answer at all, Display's name or our App name), `style` and `clock`.
 
+**On a phone (under 900px)** the bar says **Companion**, never OpenMasjidOS, and the tabs are a 44px row
+under it (`.c-phone-apps`) that scrolls inside itself. Standalone has the name and no row; framed has
+neither. Tabs and buttons are at least 44px there (nothing under 40px), and nothing may make the page scroll sideways.
+
 **Colorful or Plain, and the clock.** `style` (`colorful`, the default, or `plain`) and `clock`
 (`show`, `hour24`, `timezone`, '' for the device's own) come from `#omos=`, the look in the admin page,
 `/api/public/appearance` and `/api/fabric/shell`. Admin sets `data-style` on `<html>` before the first
